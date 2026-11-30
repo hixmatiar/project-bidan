@@ -1,7 +1,7 @@
 import { asyncHandler } from '../middleware/asyncHandler';
 import respond from '../http/respond';
 import { AuthService } from '../services/auth.service';
-import type { EmailInput, LoginInput, ResetVerifyInput } from '../validation/auth';
+import type { EmailInput, LoginInput, RegisterPasienInput, ResetVerifyInput } from '../validation/auth';
 
 const service = new AuthService();
 
@@ -10,9 +10,17 @@ export const login = asyncHandler(async (req, res) => {
   return respond.ok(res, await service.login(body.username, body.password));
 });
 
-export const logout = asyncHandler(async (_req, res) =>
-  respond.ok(res, { message: 'Logout berhasil' })
-);
+export const registerPasien = asyncHandler(async (req, res) => {
+  const body = req.validated?.body as RegisterPasienInput;
+  return respond.created(res, await service.registerPasien(body));
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  if (req.auth) {
+    await service.logout(req.auth);
+  }
+  return respond.ok(res, { message: 'Logout berhasil' });
+});
 
 export const refresh = asyncHandler(async (req, res) => {
   if (!req.auth) {

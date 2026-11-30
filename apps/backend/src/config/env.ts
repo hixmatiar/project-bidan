@@ -1,9 +1,11 @@
 import path from 'path';
 import dotenv from 'dotenv';
 
-// Muat .env dari cwd (apps/backend) lalu fallback ke root monorepo.
-dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
+// Root monorepo .env adalah sumber utama; apps/backend/.env hanya fallback.
+// dotenv tidak menimpa variabel yang sudah ada, jadi urutan ini membuat root menang.
+dotenv.config({ path: path.resolve(__dirname, '../../../../.env'), quiet: true });
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
+dotenv.config({ path: path.resolve(process.cwd(), '.env'), quiet: true });
 
 import { z } from 'zod';
 
@@ -28,6 +30,7 @@ const envSchema = z.object({
   DB_ENCRYPT: z.string().default('false').transform((val) => val === 'true'),
   JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
   JWT_EXPIRES_IN: z.string().default('30m'),
+  // TODO(deploy): ganti default dev dengan domain produksi Vercel sebelum rilis (lihat .env.example)
   ALLOWED_ORIGINS: z.string().default('http://localhost:5173,http://localhost:5174'),
   RATE_LIMIT_WINDOW_MS: z.string().default('60000').transform((val) => parseInt(val, 10)),
   RATE_LIMIT_MAX: z.string().default('300').transform((val) => parseInt(val, 10)),
@@ -36,7 +39,9 @@ const envSchema = z.object({
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.string().optional().transform((val) => (val ? parseInt(val, 10) : undefined)),
   SMTP_USER: z.string().optional(),
-  SMTP_PASS: z.string().optional()
+  SMTP_PASS: z.string().optional(),
+  // Alamat pengirim yang sudah diverifikasi di Brevo (bukan user relay SMTP).
+  SENDER_EMAIL: z.string().email().optional()
 });
 
 const result = envSchema.safeParse(process.env);

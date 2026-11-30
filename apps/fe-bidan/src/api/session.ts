@@ -58,8 +58,14 @@ export const createSession = ({ storageKey, roleKey }: SessionOptions) => {
         const tokenBaru = response.data?.data?.token;
         if (tokenBaru) simpanToken(tokenBaru);
       })
-      .catch(() => {
-        // Biarkan request berikutnya menangani 401 (logout + redirect).
+      .catch((err: unknown) => {
+        // Sesi benar-benar habis: bersihkan dan kembali ke halaman login.
+        if (axios.isAxiosError(err) && (err.response?.status === 401 || err.response?.status === 403)) {
+          bersihkan();
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
+        }
       })
       .finally(() => {
         refreshing = null;

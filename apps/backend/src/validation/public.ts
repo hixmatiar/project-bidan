@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from './common';
 
 export const kontenListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
@@ -7,7 +8,7 @@ export const kontenListSchema = z.object({
 
 export const layananListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
-  unit_id: z.string().uuid().optional()
+  unit_id: uuidSchema.optional()
 });
 
 export const jadwalListSchema = layananListSchema;
@@ -22,10 +23,19 @@ export const cekPasienSchema = z
   });
 
 export const reservasiSchema = z.object({
-  pasien_id: z.string().uuid(),
-  jadwal_id: z.string().uuid(),
-  layanan_id: z.string().uuid(),
-  metode_daftar: z.enum(['ONLINE', 'WALK_IN', 'TELEPON']).default('ONLINE')
+  pasien_id: uuidSchema.optional(),
+  jadwal_id: uuidSchema.optional(),
+  sesi_id: uuidSchema.optional(),
+  layanan_id: uuidSchema,
+  metode_daftar: z.enum(['ONLINE', 'WALK_IN', 'TELEPON']).default('ONLINE'),
+  nik: z.string().optional(),
+  nama: z.string().optional(),
+  no_hp: z.string().optional(),
+  email: z.string().optional(),
+  jenis_kelamin: z.enum(['P', 'L']).optional(),
+  keluhan: z.string().optional(),
+  username: z.string().optional(),
+  password: z.string().optional()
 });
 
 export type KontenListInput = z.infer<typeof kontenListSchema>;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema } from './common';
+import { dateSchema, uuidSchema } from './common';
 
 export const klinisLimitSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional()
@@ -12,12 +12,12 @@ export const diagnosaSchema = z.object({
 });
 
 export const kunjunganSchema = z.object({
-  unit_id: z.string().uuid(),
-  dpjp_staf_id: z.string().uuid().optional(),
-  penjamin_id: z.string().uuid().optional(),
+  unit_id: uuidSchema,
+  dpjp_staf_id: uuidSchema.optional(),
+  penjamin_id: uuidSchema.optional(),
   jenis_kunjungan: z.string().max(30).default('RAWAT_JALAN'),
   diagnosa: z.array(diagnosaSchema).default([]),
-  layanan_ids: z.array(z.string().uuid()).default([])
+  layanan_ids: z.array(uuidSchema).default([])
 });
 
 export const catatanSchema = z.object({
@@ -45,8 +45,8 @@ export const ancSchema = z.object({
 });
 
 export const persalinanSchema = z.object({
-  kunjungan_id: z.string().uuid().optional(),
-  penolong_staf_id: z.string().uuid().optional(),
+  kunjungan_id: uuidSchema,
+  penolong_staf_id: uuidSchema.optional(),
   waktu_persalinan: z.string().max(40).optional(),
   jenis_persalinan: z.string().min(1).max(30),
   komplikasi: z.string().max(255).optional(),
@@ -62,23 +62,82 @@ export const klinisBayiSchema = z.object({
   nama: z.string().min(1).max(100),
   jenis_kelamin: z.enum(['LAKI_LAKI', 'PEREMPUAN']),
   tgl_lahir: dateSchema,
-  ibu_pasien_id: z.string().uuid()
+  ibu_pasien_id: uuidSchema
 });
 
 export const imunisasiSchema = z.object({
-  vaksin_id: z.string().uuid(),
-  kunjungan_id: z.string().uuid().optional(),
-  batch_id: z.string().uuid().optional(),
+  vaksin_id: uuidSchema,
+  kunjungan_id: uuidSchema,
+  batch_id: uuidSchema.optional(),
   dosis_ke: z.number().int().min(1).max(10),
   tanggal: dateSchema
 });
 
 export const kbSchema = z.object({
-  metode_id: z.string().uuid(),
-  kunjungan_id: z.string().uuid().optional(),
+  metode_id: uuidSchema,
+  kunjungan_id: uuidSchema,
   tanggal: dateSchema,
   kontrol_berikutnya: dateSchema.optional(),
   efek_samping: z.string().max(255).optional()
+});
+
+export const diagnosaTambahanRmeSchema = z.object({
+  diagnosa_id: uuidSchema.optional(),
+  kode_icd: z.string().max(30).optional(),
+  nama: z.string().min(1).max(100),
+  jenis: z.enum(['UTAMA', 'SEKUNDER', 'KOMPLIKASI']).default('SEKUNDER'),
+  keterangan: z.string().max(255).optional()
+});
+
+export const rmeSimpanSchema = z.object({
+  pasien_id: uuidSchema,
+  kunjungan_id: uuidSchema.optional(),
+  koreksi_dari_id: uuidSchema.optional(),
+  reservasi_id: uuidSchema.optional(),
+  staf_id: uuidSchema.optional(),
+  keluhan: z.string().min(1, 'Keluhan wajib diisi'),
+  pemeriksaan_fisik: z.string().optional().default(''),
+  asesmen: z.string().optional().default(''),
+  rencana: z.string().optional().default(''),
+  catatan_bebas: z.string().optional().default(''),
+  sistolik: z.coerce.number().optional().default(120),
+  diastolik: z.coerce.number().optional().default(80),
+  nadi: z.coerce.number().optional().default(80),
+  suhu: z.coerce.number().optional().default(36.5),
+  berat_badan: z.coerce.number().optional().default(55),
+  tinggi_badan: z.coerce.number().optional().default(155),
+  djj: z.coerce.number().optional(),
+  tinggi_fundus: z.coerce.number().optional(),
+  usia_kehamilan: z.string().optional(),
+  diagnosa_id: uuidSchema.optional(),
+  diagnosa: z.string().optional(),
+  kode_icd10: z.string().max(30).optional(),
+  diagnosa_tambahan: z.array(diagnosaTambahanRmeSchema).optional().default([]),
+  tindakan_resep: z.string().optional(),
+  protokol_tambahan: z.string().optional(),
+  catatan_edukasi: z.string().optional(),
+  tgl_kontrol_ulang: z.string().optional(),
+  layanan_id: uuidSchema.optional(),
+  layanan_ids: z.array(uuidSchema).optional().default([]),
+  override_alergi: z.boolean().optional().default(false),
+  alasan_override: z.string().max(500).optional(),
+  resep_obat: z
+    .array(
+      z.object({
+        obat_id: uuidSchema,
+        qty: z.coerce.number().int().min(1).default(1),
+        aturan_pakai: z.string().max(255).optional().default('Sesuai anjuran bidan'),
+        harga_satuan: z.coerce.number().min(0).optional()
+      })
+    )
+    .optional()
+    .default([])
+});
+
+export const rmeListSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  pasien_id: uuidSchema.optional(),
+  nik: z.string().optional()
 });
 
 export type LimitInput = z.infer<typeof klinisLimitSchema>;
@@ -90,3 +149,5 @@ export type PersalinanBody = z.infer<typeof persalinanSchema>;
 export type KlinisBayiBody = z.infer<typeof klinisBayiSchema>;
 export type ImunisasiBody = z.infer<typeof imunisasiSchema>;
 export type KbBody = z.infer<typeof kbSchema>;
+export type RmeSimpanInput = z.infer<typeof rmeSimpanSchema>;
+export type RmeListInput = z.infer<typeof rmeListSchema>;

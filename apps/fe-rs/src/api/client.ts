@@ -20,7 +20,8 @@ apiClient.interceptors.request.use(async (config) => {
     if (session.perluRefresh(token)) {
       await session.refresh();
     }
-    config.headers.Authorization = `Bearer ${session.bacaToken() ?? token}`;
+    const tokenTerbaru = session.bacaToken() ?? token;
+    config.headers.Authorization = `Bearer ${tokenTerbaru}`;
   }
   return config;
 });

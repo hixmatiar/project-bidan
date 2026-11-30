@@ -10,10 +10,21 @@ jest.mock('../../src/db/pool', () => ({
   SqlConnection: class SqlConnectionStub {}
 }));
 
+jest.mock('../../src/jobs/mailer', () => ({
+  sendMail: jest.fn(),
+  isMailerEnabled: jest.fn(() => true),
+  verifyMailer: jest.fn(),
+  alamatPengirim: jest.fn(() => 'test@example.com')
+}));
+
 import bcrypt from 'bcryptjs';
 import { AuthService } from '../../src/services/auth.service';
 import type AuthRepository from '../../src/repositories/auth.repository';
+import { sendMail } from '../../src/jobs/mailer';
+import { renderOtpEmailHtml, renderPengingatEmailHtml } from '../../src/jobs/emailTemplates';
 import { ambilError } from './helpers';
+
+const sendMailMock = sendMail as jest.MockedFunction<typeof sendMail>;
 
 const buatRepo = () => ({
   findAkunByUsername: jest.fn(),
@@ -21,10 +32,12 @@ const buatRepo = () => ({
   recordLoginSuccess: jest.fn().mockResolvedValue(undefined),
   findAkunIdByEmail: jest.fn(),
   createOtp: jest.fn().mockResolvedValue(undefined),
+  recordNotification: jest.fn().mockResolvedValue(undefined),
   enqueueNotification: jest.fn().mockResolvedValue(undefined),
   findActiveOtp: jest.fn(),
   updatePassword: jest.fn().mockResolvedValue(undefined),
-  markOtpUsed: jest.fn().mockResolvedValue(undefined)
+  markOtpUsed: jest.fn().mockResolvedValue(undefined),
+  recordAudit: jest.fn().mockResolvedValue(undefined)
 });
 
 type RepoMock = ReturnType<typeof buatRepo>;
@@ -52,6 +65,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     repo = buatRepo();
     service = buatService(repo);
+    sendMailMock.mockReset();
   });
 
   test('login menolak akun yang tidak ada dengan ERR-AUTH-02', async () => {
@@ -86,7 +100,7 @@ describe('AuthService', () => {
     const err = await ambilError(service.login('perawat', 'salah-sekali'));
 
     expect(err).toMatchObject({ statusCode: 401, errorId: 'ERR-AUTH-02' });
-    expect(repo.recordFailedAttempt).toHaveBeenCalledWith('akun-1');
+    expect(repo.recordFailedAttempt).toHaveBeenCalledWith('akun-1', 'perawat');
     expect(repo.recordLoginSuccess).not.toHaveBeenCalled();
   });
 
@@ -95,11 +109,24 @@ describe('AuthService', () => {
 
     const hasil = await service.login('perawat', 'rahasia123');
 
-    expect(repo.recordLoginSuccess).toHaveBeenCalledWith('akun-1');
+    expect(repo.recordLoginSuccess).toHaveBeenCalledWith('akun-1', 'perawat');
     expect(hasil.peran).toBe('STAFF');
     expect(hasil.subPeran).toBe('PERAWAT');
     expect(typeof hasil.token).toBe('string');
     expect(hasil.token.split('.')).toHaveLength(3);
+  });
+
+  test('logout mencatat audit LOGOUT dengan akun dan user_ref', async () => {
+    await service.logout({
+      akunId: 'akun-1',
+      peran: 'STAFF',
+      subPeran: 'PERAWAT',
+      stafId: 'staf-1',
+      pasienId: null,
+      unitId: null
+    });
+
+    expect(repo.recordAudit).toHaveBeenCalledWith('akun-1', 'STAFF:PERAWAT', 'LOGOUT', 'Logout');
   });
 
   test('refresh menerbitkan token baru dari konteks auth', () => {
@@ -122,18 +149,40 @@ describe('AuthService', () => {
 
     expect(hasil.message).toContain('Jika email terdaftar');
     expect(repo.createOtp).not.toHaveBeenCalled();
-    expect(repo.enqueueNotification).not.toHaveBeenCalled();
+    expect(repo.recordNotification).not.toHaveBeenCalled();
+    expect(sendMailMock).not.toHaveBeenCalled();
   });
 
-  test('requestReset membuat OTP dan notifikasi untuk email terdaftar', async () => {
+  test('requestReset mengirim OTP langsung dan mencatat TERKIRIM', async () => {
     repo.findAkunIdByEmail.mockResolvedValue('akun-1');
+    sendMailMock.mockResolvedValue(true);
 
     await service.requestReset('perawat@example.com');
 
     expect(repo.createOtp).toHaveBeenCalledWith('akun-1', expect.any(String));
-    expect(repo.enqueueNotification).toHaveBeenCalledWith(
+    expect(sendMailMock).toHaveBeenCalledWith(
       'perawat@example.com',
+      'Kode OTP Reset Kata Sandi',
       expect.stringContaining('Kode OTP')
+    );
+    expect(repo.recordNotification).toHaveBeenCalledWith(
+      'perawat@example.com',
+      expect.stringContaining('Kode OTP'),
+      'TERKIRIM'
+    );
+    expect(repo.enqueueNotification).not.toHaveBeenCalled();
+  });
+
+  test('requestReset mengantrekan notifikasi bila SMTP gagal', async () => {
+    repo.findAkunIdByEmail.mockResolvedValue('akun-1');
+    sendMailMock.mockResolvedValue(false);
+
+    await service.requestReset('perawat@example.com');
+
+    expect(repo.recordNotification).toHaveBeenCalledWith(
+      'perawat@example.com',
+      expect.stringContaining('Kode OTP'),
+      'ANTRE'
     );
   });
 
@@ -165,5 +214,30 @@ describe('AuthService', () => {
     await expect(bcrypt.compare('baru12345', hashBaru)).resolves.toBe(true);
     expect(repo.markOtpUsed).toHaveBeenCalledWith('akun-1');
     expect(hasil.message).toContain('berhasil');
+  });
+
+  test('template email OTP dan pengingat kunjungan merender seluruh variabel dengan benar', () => {
+    const otpHtml = renderOtpEmailHtml({ kodeOtp: '654321', urlSistem: 'http://localhost:5173' });
+    expect(otpHtml).toContain('Kode Verifikasi');
+    expect(otpHtml).toContain('654321');
+    expect(otpHtml).toContain('10 menit');
+    expect(otpHtml).toContain('Praktek Mandiri Bidan Ria Indrasti J., S.Keb');
+    expect(otpHtml).not.toContain('{{');
+
+    const reminderHtml = renderPengingatEmailHtml({
+      namaPasien: 'Siti Aminah',
+      nomorAntrean: 'A-005',
+      namaLayanan: 'Pemeriksaan Kehamilan (ANC)',
+      tanggalKunjungan: '28-11-2026',
+      sesiPraktik: '08:00 - 12:00 WIB',
+      urlSistem: 'http://localhost:5173'
+    });
+    expect(reminderHtml).toContain('Pengingat Kunjungan');
+    expect(reminderHtml).toContain('Siti Aminah');
+    expect(reminderHtml).toContain('A-005');
+    expect(reminderHtml).toContain('Pemeriksaan Kehamilan (ANC)');
+    expect(reminderHtml).toContain('28-11-2026');
+    expect(reminderHtml).toContain('08:00 - 12:00 WIB');
+    expect(reminderHtml).not.toContain('{{');
   });
 });

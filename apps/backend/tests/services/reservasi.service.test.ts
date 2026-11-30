@@ -22,7 +22,9 @@ const buatRepo = () => ({
   updateStatus: jest.fn(),
   listJadwal: jest.fn().mockResolvedValue([]),
   createJadwal: jest.fn(),
-  updateJadwal: jest.fn()
+  updateJadwal: jest.fn(),
+  findJadwalById: jest.fn(),
+  countReservasiAktif: jest.fn().mockResolvedValue(0)
 });
 
 type RepoMock = ReturnType<typeof buatRepo>;
@@ -150,5 +152,46 @@ describe('ReservasiService', () => {
     const err = await ambilError(service.updateJadwal('jadwal-1', { kuota_maks: 20 }));
 
     expect(err.statusCode).toBe(404);
+  });
+
+  test('updateJadwal menolak jam selesai sebelum jam mulai', async () => {
+    repo.findJadwalById.mockResolvedValue({
+      jam_mulai: '08:00:00',
+      jam_selesai: '12:00:00',
+      kuota_maks: 10
+    });
+
+    const err = await ambilError(service.updateJadwal('jadwal-1', { jam_selesai: '07:00' }));
+
+    expect(err.statusCode).toBe(422);
+    expect(repo.updateJadwal).not.toHaveBeenCalled();
+  });
+
+  test('updateJadwal menolak kuota di bawah jumlah reservasi aktif', async () => {
+    repo.findJadwalById.mockResolvedValue({
+      jam_mulai: '08:00:00',
+      jam_selesai: '12:00:00',
+      kuota_maks: 10
+    });
+    repo.countReservasiAktif.mockResolvedValue(6);
+
+    const err = await ambilError(service.updateJadwal('jadwal-1', { kuota_maks: 5 }));
+
+    expect(err.statusCode).toBe(409);
+    expect(repo.updateJadwal).not.toHaveBeenCalled();
+  });
+
+  test('updateJadwal meneruskan perubahan tanggal', async () => {
+    repo.findJadwalById.mockResolvedValue({
+      jam_mulai: '08:00:00',
+      jam_selesai: '12:00:00',
+      kuota_maks: 10
+    });
+    repo.updateJadwal.mockResolvedValue({ jadwal_id: 'jadwal-1', tanggal: '2026-12-01' });
+
+    const hasil = await service.updateJadwal('jadwal-1', { tanggal: '2026-12-01' });
+
+    expect(repo.updateJadwal).toHaveBeenCalledWith('jadwal-1', { tanggal: '2026-12-01' });
+    expect(hasil).toEqual({ jadwal_id: 'jadwal-1', tanggal: '2026-12-01' });
   });
 });

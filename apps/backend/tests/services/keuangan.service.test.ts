@@ -15,6 +15,10 @@ import type KeuanganRepository from '../../src/repositories/keuangan.repository'
 import { ambilError, ambilErrorSync } from './helpers';
 
 const buatRepo = () => ({
+  kunjunganExists: jest.fn().mockResolvedValue(true),
+  findOrCreateKunjunganByPasien: jest.fn().mockResolvedValue(null),
+  saveRincian: jest.fn().mockResolvedValue(0),
+  findPenjaminMandiri: jest.fn(),
   findTagihanIdByKunjungan: jest.fn(),
   createTagihan: jest.fn(),
   listRincian: jest.fn().mockResolvedValue([]),
@@ -76,20 +80,37 @@ describe('KeuanganService', () => {
     expect(err.statusCode).toBe(500);
   });
 
+  test('detailTagihan menolak kunjungan yang tidak ada dengan 404', async () => {
+    repo.kunjunganExists.mockResolvedValue(false);
+
+    const err = await ambilError(service.detailTagihan('kunjungan-hantu'));
+    expect(err.statusCode).toBe(404);
+    expect(repo.createTagihan).not.toHaveBeenCalled();
+  });
+
   test('bayar menolak tagihan yang tidak ditemukan dengan ERR-FIN-02', async () => {
     repo.findTagihan.mockResolvedValue(null);
 
     const err = await ambilError(
-      service.bayar('tagihan-1', { jumlah: 10, metode: 'TUNAI', jenis: 'PENUH' }, null)
+      service.bayar('tagihan-1', { jumlah: 10, metode: 'TUNAI', jenis: 'PELUNASAN' }, 'staf-1')
     );
     expect(err).toMatchObject({ statusCode: 404, errorId: 'ERR-FIN-02' });
+  });
+
+  test('bayar menolak akun tanpa data staf dengan 422', async () => {
+    const err = await ambilError(
+      service.bayar('tagihan-1', { jumlah: 10, metode: 'TUNAI', jenis: 'PELUNASAN' }, null)
+    );
+
+    expect(err).toMatchObject({ statusCode: 422, errorId: 'ERR-VAL-01' });
+    expect(repo.findTagihan).not.toHaveBeenCalled();
   });
 
   test('bayar menolak nominal melebihi sisa dengan ERR-FIN-01', async () => {
     repo.findTagihan.mockResolvedValue({ total_tagihan: 1000, total_dibayar: 400 });
 
     const err = await ambilError(
-      service.bayar('tagihan-1', { jumlah: 700, metode: 'TUNAI', jenis: 'PENUH' }, 'staf-1')
+      service.bayar('tagihan-1', { jumlah: 700, metode: 'TUNAI', jenis: 'PELUNASAN' }, 'staf-1')
     );
     expect(err).toMatchObject({
       statusCode: 422,
@@ -105,7 +126,7 @@ describe('KeuanganService', () => {
 
     const hasil = await service.bayar(
       'tagihan-1',
-      { jumlah: 600, metode: 'TRANSFER', jenis: 'PENUH', penjamin_id: 'penjamin-1' },
+      { jumlah: 600, metode: 'TRANSFER', jenis: 'PELUNASAN', penjamin_id: 'penjamin-1' },
       'staf-kasir'
     );
 
@@ -115,19 +136,51 @@ describe('KeuanganService', () => {
       kasirStafId: 'staf-kasir',
       jumlah: 600,
       metode: 'TRANSFER',
-      jenis: 'PENUH'
+      jenis: 'PELUNASAN'
     });
     expect(repo.updatePembayaranTagihan).toHaveBeenCalledWith('tagihan-1', 1000, 'LUNAS');
     expect(hasil).toEqual({ tagihan_id: 'tagihan-1', status: 'LUNAS' });
   });
 
-  test('bayar sebagian memakai status BAYAR_SEBAGIAN', async () => {
+  test('bayar sebagian memakai status BELUM_LUNAS dan penjamin Mandiri default', async () => {
     repo.findTagihan.mockResolvedValue({ total_tagihan: 1000, total_dibayar: 0 });
+    repo.findPenjaminMandiri.mockResolvedValue('penjamin-mandiri');
     repo.updatePembayaranTagihan.mockResolvedValue({ tagihan_id: 'tagihan-1' });
 
-    await service.bayar('tagihan-1', { jumlah: 250, metode: 'TUNAI', jenis: 'SEBAGIAN' }, null);
+    await service.bayar('tagihan-1', { jumlah: 250, metode: 'TUNAI', jenis: 'CICILAN' }, 'staf-1');
 
-    expect(repo.updatePembayaranTagihan).toHaveBeenCalledWith('tagihan-1', 250, 'BAYAR_SEBAGIAN');
+    expect(repo.createPembayaran).toHaveBeenCalledWith(
+      expect.objectContaining({ penjaminId: 'penjamin-mandiri', kasirStafId: 'staf-1' })
+    );
+    expect(repo.updatePembayaranTagihan).toHaveBeenCalledWith('tagihan-1', 250, 'BELUM_LUNAS');
+  });
+
+  test('bayar metode BPJS mengklaim penuh seluruh tagihan tanpa error', async () => {
+    const repoWithBpjs = {
+      ...repo,
+      ensureBpjsSupport: jest.fn().mockResolvedValue(undefined),
+      findPenjaminBpjs: jest.fn().mockResolvedValue('penjamin-bpjs')
+    };
+    const svcBpjs = new KeuanganService(repoWithBpjs as unknown as KeuanganRepository);
+    repoWithBpjs.findTagihan.mockResolvedValue({ total_tagihan: 175000, total_dibayar: 0 });
+    repoWithBpjs.updatePembayaranTagihan.mockResolvedValue({ tagihan_id: 'tagihan-bpjs', status: 'LUNAS' });
+
+    const hasil = await svcBpjs.bayar(
+      'tagihan-bpjs',
+      { jumlah: 175000, metode: 'BPJS', jenis: 'PELUNASAN' },
+      'staf-kasir'
+    );
+
+    expect(repoWithBpjs.ensureBpjsSupport).toHaveBeenCalled();
+    expect(repoWithBpjs.createPembayaran).toHaveBeenCalledWith({
+      tagihanId: 'tagihan-bpjs',
+      penjaminId: 'penjamin-bpjs',
+      kasirStafId: 'staf-kasir',
+      jumlah: 175000,
+      metode: 'BPJS',
+      jenis: 'PELUNASAN'
+    });
+    expect(hasil).toEqual({ tagihan_id: 'tagihan-bpjs', status: 'LUNAS' });
   });
 
   test('list menolak periode terbalik dengan ERR-VAL-01', () => {
@@ -153,7 +206,11 @@ describe('KeuanganService', () => {
 
   test('setHarga menolak harga nol dengan ERR-PRC-01', async () => {
     const err = await ambilError(
-      service.setHarga({ ref_tipe: 'LAYANAN', ref_id: 'ref-1' }, { harga: 0 }, null)
+      service.setHarga(
+        { ref_tipe: 'LAYANAN', ref_id: 'ref-1' },
+        { harga: 0, alasan: 'penyesuaian' },
+        'staf-1'
+      )
     );
     expect(err).toMatchObject({ statusCode: 422, errorId: 'ERR-PRC-01' });
   });
@@ -162,11 +219,23 @@ describe('KeuanganService', () => {
     const err = await ambilError(
       service.setHarga(
         { ref_tipe: 'OBAT', ref_id: 'ref-1' },
-        { harga: 1000, berlaku_dari: '2000-01-01' },
-        null
+        { harga: 1000, berlaku_dari: '2000-01-01', alasan: 'penyesuaian' },
+        'staf-1'
       )
     );
     expect(err).toMatchObject({ statusCode: 422, errorId: 'ERR-PRC-01' });
+  });
+
+  test('setHarga menolak alasan kosong dengan ERR-VAL-01', async () => {
+    const err = await ambilError(
+      service.setHarga(
+        { ref_tipe: 'OBAT', ref_id: 'ref-1' },
+        { harga: 1000, alasan: '  ' },
+        'staf-1'
+      )
+    );
+
+    expect(err).toMatchObject({ statusCode: 422, errorId: 'ERR-VAL-01' });
   });
 
   test('setHarga layanan menutup harga lama lalu menyimpan harga baru', async () => {
@@ -194,7 +263,11 @@ describe('KeuanganService', () => {
   test('setHarga obat memakai jalur obat', async () => {
     repo.insertHargaObat.mockResolvedValue({ harga_id: 'harga-obat' });
 
-    await service.setHarga({ ref_tipe: 'OBAT', ref_id: 'obat-1' }, { harga: 12000 }, 'staf-1');
+    await service.setHarga(
+      { ref_tipe: 'OBAT', ref_id: 'obat-1' },
+      { harga: 12000, alasan: 'penyesuaian' },
+      'staf-1'
+    );
 
     expect(repo.closeHargaObat).toHaveBeenCalledWith('obat-1');
     expect(repo.insertHargaLayanan).not.toHaveBeenCalled();

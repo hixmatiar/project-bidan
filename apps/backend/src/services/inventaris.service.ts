@@ -18,11 +18,18 @@ export class InventarisService {
     return this.repository.listObat(paginate(body.limit, 100, 500), term);
   }
 
-  async createObat(body: ObatBody): Promise<Record<string, unknown>> {
+  async createObat(body: ObatBody, stafId: string | null = null): Promise<Record<string, unknown>> {
+    if (
+      typeof this.repository.countDuplikatKode === 'function' &&
+      (await this.repository.countDuplikatKode(body.kode)) > 0
+    ) {
+      throw ApiError.conflict(`Kode item "${body.kode}" sudah digunakan. Gunakan kode lain.`);
+    }
     const duplikat = await this.repository.countDuplikat(body.nama_generik, body.kategori);
     if (duplikat > 0) {
       throw ApiError.fromCode('ERR-INV-03');
     }
+    const stokAwal = body.stok_saat_ini ?? body.stok_awal;
     const row = await this.repository.createObat({
       kode: body.kode,
       namaGenerik: body.nama_generik,
@@ -32,11 +39,49 @@ export class InventarisService {
       satuan: body.satuan,
       kekuatan: body.kekuatan,
       golongan: body.golongan,
-      stokMinimum: body.stok_minimum
+      stokMinimum: body.stok_minimum,
+      ...(stokAwal !== undefined ? { stokSaatIni: stokAwal } : {})
     });
     if (!row) {
       throw ApiError.internal('Gagal menyimpan obat');
     }
+
+    if (stokAwal && stokAwal > 0 && row.obat_id) {
+      const gudangId = this.repository.findDefaultGudang
+        ? await this.repository.findDefaultGudang()
+        : '1B398758-84BE-E525-4785-7E975D50FEA7';
+      const batchId = await this.repository.createBatch({
+        obatId: String(row.obat_id),
+        noBatch: `INIT-${body.kode}`.slice(0, 30),
+        tglKedaluwarsa: '2028-12-31',
+        hargaBeli: 0
+      });
+      if (batchId) {
+        await this.repository.addStok(batchId, gudangId, stokAwal);
+        await this.repository.addMutasi({
+          batchId,
+          gudangId,
+          stafId,
+          jumlah: stokAwal,
+          keterangan: 'Penerimaan stok awal master barang'
+        });
+      }
+    }
+
+    if (
+      body.harga_jual &&
+      body.harga_jual > 0 &&
+      row.obat_id &&
+      typeof this.repository.insertHargaAwalObat === 'function'
+    ) {
+      await this.repository.insertHargaAwalObat({
+        obatId: String(row.obat_id),
+        stafId,
+        hargaJual: body.harga_jual,
+        alasan: body.alasan_harga || 'Harga awal penambahan item baru'
+      });
+    }
+
     return row;
   }
 
@@ -55,24 +100,51 @@ export class InventarisService {
     if (!(await this.repository.findObat(id))) {
       throw ApiError.fromCode('ERR-INV-02');
     }
+    const gudangId =
+      body.gudang_id ||
+      (this.repository.findDefaultGudang
+        ? await this.repository.findDefaultGudang()
+        : '1B398758-84BE-E525-4785-7E975D50FEA7');
     const batchId = await this.repository.createBatch({
       obatId: id,
-      noBatch: body.no_batch,
-      tglKedaluwarsa: body.tgl_kedaluwarsa,
-      hargaBeli: body.harga_beli
+      noBatch: (body.no_batch || `MUT-${Date.now().toString().slice(-6)}`).slice(0, 30),
+      tglKedaluwarsa: body.tgl_kedaluwarsa || '2028-12-31',
+      hargaBeli: body.harga_beli ?? 0
     });
     if (!batchId) {
       throw ApiError.internal('Gagal membuat batch obat');
     }
 
-    await this.repository.addStok(batchId, body.gudang_id, body.jumlah);
-    await this.repository.addMutasi({
-      batchId,
-      gudangId: body.gudang_id,
-      stafId,
-      jumlah: body.jumlah,
-      keterangan: body.keterangan ?? 'Restock'
-    });
+    const jenis = body.jenis ?? 'MASUK';
+    if (jenis === 'KELUAR') {
+      if (this.repository.reduceStok) {
+        await this.repository.reduceStok(batchId, gudangId, body.jumlah, id);
+      }
+      if (typeof this.repository.adjustStokSaatIni === 'function') {
+        await this.repository.adjustStokSaatIni(id, -body.jumlah);
+      }
+      if (this.repository.addMutasiKeluar) {
+        await this.repository.addMutasiKeluar({
+          batchId,
+          gudangId,
+          stafId,
+          jumlah: body.jumlah,
+          keterangan: body.keterangan ?? 'Pengurangan / pemakaian stok medis'
+        });
+      }
+    } else {
+      await this.repository.addStok(batchId, gudangId, body.jumlah);
+      if (typeof this.repository.adjustStokSaatIni === 'function') {
+        await this.repository.adjustStokSaatIni(id, body.jumlah);
+      }
+      await this.repository.addMutasi({
+        batchId,
+        gudangId,
+        stafId,
+        jumlah: body.jumlah,
+        keterangan: body.keterangan ?? 'Restock'
+      });
+    }
 
     return { batch_id: batchId, jumlah: body.jumlah };
   }

@@ -4,7 +4,7 @@ import { requireProfiles } from '../../middleware/rbac';
 import { validate } from './_validate';
 import { defineRoute } from './_registry';
 import { idParams } from '../../validation/common';
-import { DOKTER, KLINIS } from '../../auth/profiles';
+import { DOKTER, KLINIS, P } from '../../auth/profiles';
 import {
   ancSchema,
   catatanSchema,
@@ -14,7 +14,9 @@ import {
   klinisBayiSchema,
   klinisLimitSchema,
   kunjunganSchema,
-  persalinanSchema
+  persalinanSchema,
+  rmeListSchema,
+  rmeSimpanSchema
 } from '../../validation/klinis';
 import {
   createAnc,
@@ -28,7 +30,9 @@ import {
   listAnc,
   listImunisasi,
   listKb,
-  listKehamilan
+  listKehamilan,
+  listRme,
+  simpanRme
 } from '../../controllers/klinis.controller';
 
 const router = Router();
@@ -211,6 +215,38 @@ defineRoute(
   requireProfiles(...KLINIS),
   validate({ params: idParams, body: kbSchema }),
   createKb
+);
+
+const RME_AKSES = [...KLINIS, P.ADMIN_LOKAL];
+
+defineRoute(
+  router,
+  {
+    method: 'post',
+    path: '/klinis/rme/simpan',
+    auth: true,
+    profiles: RME_AKSES,
+    schemas: { body: rmeSimpanSchema }
+  },
+  authenticate,
+  requireProfiles(...RME_AKSES),
+  validate({ body: rmeSimpanSchema }),
+  simpanRme
+);
+
+defineRoute(
+  router,
+  {
+    method: 'post',
+    path: '/klinis/rme/list',
+    auth: true,
+    profiles: RME_AKSES,
+    schemas: { body: rmeListSchema }
+  },
+  authenticate,
+  requireProfiles(...RME_AKSES),
+  validate({ body: rmeListSchema }),
+  listRme
 );
 
 export default router;
