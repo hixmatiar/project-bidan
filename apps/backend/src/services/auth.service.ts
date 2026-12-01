@@ -85,24 +85,27 @@ export class AuthService {
   }
 
   async requestReset(email: string): Promise<{ message: string }> {
-    const akunId = await this.repository.findAkunIdByEmail(email);
+    const cleanEmail = email.trim();
+    const akunId = await this.repository.findAkunIdByEmail(cleanEmail);
 
-    if (akunId) {
-      const kode = crypto.randomInt(100000, 1000000).toString();
-      const kodeHash = await bcrypt.hash(kode, 10);
-      await this.repository.createOtp(akunId, kodeHash);
-
-      const pesan = `Kode OTP reset kata sandi Anda: ${kode}. Kode berlaku 10 menit.`;
-      const terkirim = await sendMail(email, 'Kode OTP Reset Kata Sandi', pesan);
-      // Kirim langsung agar OTP tiba < 1 menit; antrekan hanya bila SMTP gagal.
-      await this.repository.recordNotification(email, pesan, terkirim ? 'TERKIRIM' : 'ANTRE');
+    if (!akunId) {
+      throw ApiError.notFound('Email belum terdaftar. Silakan buat akun terlebih dahulu.');
     }
 
-    return { message: 'Jika email terdaftar, kode OTP telah dikirim' };
+    const kode = crypto.randomInt(100000, 1000000).toString();
+    const kodeHash = await bcrypt.hash(kode, 10);
+    await this.repository.createOtp(akunId, kodeHash);
+
+    const pesan = `Kode OTP reset kata sandi Anda: ${kode}. Kode berlaku 10 menit.`;
+    const terkirim = await sendMail(cleanEmail, 'Kode OTP Reset Kata Sandi', pesan);
+    // Kirim langsung agar OTP tiba < 1 menit; antrekan hanya bila SMTP gagal.
+    await this.repository.recordNotification(cleanEmail, pesan, terkirim ? 'TERKIRIM' : 'ANTRE');
+
+    return { message: 'Kode OTP telah dikirim ke email Anda.' };
   }
 
   async verifyReset(email: string, otp: string, passwordBaru: string): Promise<{ message: string }> {
-    const akunId = await this.repository.findAkunIdByEmail(email);
+    const akunId = await this.repository.findAkunIdByEmail(email.trim());
     if (!akunId) {
       throw ApiError.fromCode('ERR-AUTH-05');
     }

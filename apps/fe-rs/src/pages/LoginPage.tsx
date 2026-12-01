@@ -41,7 +41,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setLoading(true);
 
     try {
-      const response = await authApi.requestReset(resetEmail);
+      const response = await authApi.requestReset(resetEmail.trim());
       setNotice(response.data.data.message);
       setResetStep('verify');
     } catch (err: unknown) {
@@ -58,7 +58,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setLoading(true);
 
     try {
-      const response = await authApi.verifyReset(resetEmail, otp, newPassword);
+      const response = await authApi.verifyReset(resetEmail.trim(), otp.trim(), newPassword);
       setNotice(response.data.data.message);
       setResetStep('none');
       setOtp('');

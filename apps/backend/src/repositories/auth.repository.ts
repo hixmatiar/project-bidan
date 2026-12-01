@@ -45,12 +45,15 @@ export class AuthRepository {
   }
 
   async findAkunIdByEmail(email: string): Promise<string | null> {
+    const cleanEmail = email.trim();
     const result = await db.query<{ akun_id: string }>(
       `SELECT a.akun_id FROM [Akun_Pengguna] a
          LEFT JOIN [Pasien] p ON p.pasien_id = a.pasien_id
          LEFT JOIN [Staf] s ON s.staf_id = a.staf_id
-        WHERE a.email = @email OR p.email = @email OR s.email = @email`,
-      { email }
+        WHERE LOWER(a.email) = LOWER(@email)
+           OR LOWER(p.email) = LOWER(@email)
+           OR LOWER(s.email) = LOWER(@email)`,
+      { email: cleanEmail }
     );
     return result.recordset[0]?.akun_id ?? null;
   }

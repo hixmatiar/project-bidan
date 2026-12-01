@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import { apiClient, session } from '../api/client';
 import { authApi } from '../api/endpoints';
 import { pesanErrorApi } from '../api/errors';
@@ -34,6 +35,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onBackToHo
   const [resetEmail, setResetEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [emailNotRegistered, setEmailNotRegistered] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,12 +147,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onBackToHo
     setLoading(true);
     setError(null);
     setNotice(null);
+    setEmailNotRegistered(false);
 
     try {
       const response = await authApi.requestReset(resetEmail.trim());
       setNotice(response.data.data.message || 'Kode OTP telah dikirim ke email Anda.');
       setAuthMode('verify_otp');
     } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.status === 404) {
+        setEmailNotRegistered(true);
+      }
       setError(pesanErrorApi(err, 'Gagal mengirim kode OTP. Periksa kembali email Anda.'));
     } finally {
       setLoading(false);
@@ -304,6 +310,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onBackToHo
                     setAuthMode('request_otp');
                     setError(null);
                     setNotice(null);
+                    setEmailNotRegistered(false);
                     setResetEmail(identifier.includes('@') ? identifier : '');
                   }}
                   style={{ color: 'var(--color-primary)', fontWeight: 700, fontSize: '0.8125rem', background: 'none', border: 'none', cursor: 'pointer' }}
@@ -481,7 +488,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onBackToHo
                 type="email"
                 required
                 value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
+                onChange={(e) => {
+                  setResetEmail(e.target.value);
+                  setEmailNotRegistered(false);
+                }}
                 placeholder="nama@email.com"
                 style={{ width: '100%', padding: '0.75rem 0.85rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
               />
@@ -494,12 +504,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onBackToHo
             >
               {loading ? 'Mengirim kode OTP...' : 'Kirim Kode OTP'}
             </button>
+            {emailNotRegistered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRegForm((prev) => ({ ...prev, email: resetEmail.trim() }));
+                  setAuthMode('register');
+                  setError(null);
+                  setNotice(null);
+                  setEmailNotRegistered(false);
+                }}
+                className="btn btn-secondary"
+                style={{ width: '100%', marginTop: '0.75rem', padding: '0.75rem', fontSize: '0.875rem', fontWeight: 700 }}
+              >
+                Buat Akun Pasien Baru
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setAuthMode('login');
                 setError(null);
                 setNotice(null);
+                setEmailNotRegistered(false);
               }}
               style={{ width: '100%', marginTop: '0.85rem', color: 'var(--color-primary)', fontWeight: 700, fontSize: '0.85rem', background: 'none', border: 'none', cursor: 'pointer' }}
             >
