@@ -31,7 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="header-wrapper">
       {/* Top Emergency & Info Bar (Desktop & Tablet) */}
-      <div className="top-bar">
+      {/* <div className="top-bar">
         <div className="container top-bar-content">
           <div className="top-bar-item">
             <span className="pulse-indicator">
@@ -60,7 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
             </a>
           </div>
         </div>
-      </div>
+      </div> */}
 
       {/* Main Navigation Bar */}
       <nav className="main-nav">

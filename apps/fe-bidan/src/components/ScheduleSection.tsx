@@ -71,7 +71,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onOpenBooking,
 
         {/* 24-Hour Emergency Banner */}
         <div 
-          className="card-hover" 
+          className="card-hover emergency-banner" 
           style={{ 
             background: 'linear-gradient(135deg, #58207e 0%, #3f155c 100%)', 
             color: '#ffffff', 
@@ -85,8 +85,34 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onOpenBooking,
             gap: '1.25rem'
           }}
         >
+          <style>{`
+            @media (max-width: 768px) {
+              .emergency-clock-icon {
+                display: none !important;
+              }
+              .emergency-call-btn {
+                width: 100%;
+                display: flex !important;
+                justify-content: center !important;
+                align-items: center !important;
+                margin: 0 auto;
+              }
+            }
+          `}</style>
+
           <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-            <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'rgba(255, 255, 255, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div 
+              className="emergency-clock-icon"
+              style={{ 
+                width: '48px', 
+                height: '48px', 
+                borderRadius: '12px', 
+                background: 'rgba(255, 255, 255, 0.15)', 
+                display: 'flex', 
+                alignItems: 'center', 
+                justifyContent: 'center' 
+              }}
+            >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fcd34d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10"/>
                 <polyline points="12 6 12 12 16 14"/>
@@ -94,7 +120,9 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onOpenBooking,
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Pelayanan Persalinan &amp; Gawat Darurat Kebidanan</h3>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>
+                  Pelayanan Persalinan &amp; Gawat Darurat Kebidanan
+                </h3>
               </div>
               <p style={{ color: '#e2e8f0', fontSize: '0.875rem', marginTop: '0.25rem' }}>
                 Siap siaga melayani persalinan normal dan tindakan darurat kebidanan sewaktu-waktu.
@@ -104,7 +132,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onOpenBooking,
 
           <a 
             href={`tel:${KLINIK_INFO.telepon}`}
-            className="btn btn-secondary"
+            className="btn btn-secondary emergency-call-btn"
             style={{ padding: '0.75rem 1.4rem' }}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -114,34 +114,33 @@ export const QueueStatusSection: React.FC<QueueStatusSectionProps> = ({ isLoadin
             </div>
 
             {/* Check Patient's Ticket Form */}
-            <div style={{ marginTop: '2.5rem', paddingTop: '2rem', borderTop: '1px solid var(--border-light)' }}>
-              <form onSubmit={handleSearch} style={{ display: 'flex', gap: '0.75rem', maxWidth: '600px', margin: '0 auto', flexWrap: 'wrap' }}>
+            <div className="patient-search-wrapper">
+              <form onSubmit={handleSearch} className="patient-search-form">
                 <input
                   type="text"
+                  className="patient-search-input"
                   placeholder="Masukkan Nomor Rekam Medis atau NIK (16 digit)..."
                   value={searchKey}
                   onChange={(e) => setSearchKey(e.target.value)}
-                  style={{
-                    flex: 1,
-                    minWidth: '240px',
-                    padding: '0.75rem 1.15rem',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--border-medium)',
-                    fontSize: '0.9375rem',
-                    outline: 'none'
-                  }}
                 />
-                <button type="submit" disabled={searching} className="btn btn-primary btn-shimmer" style={{ padding: '0.75rem 1.5rem' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <button 
+                  type="submit" 
+                  disabled={searching} 
+                  className="btn btn-primary btn-shimmer patient-search-btn"
+                  aria-label="Cek Status Pasien"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="11" cy="11" r="8"/>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                   </svg>
-                  <span>{searching ? 'Mengecek...' : 'Cek Status Pasien'}</span>
+                  <span className="patient-search-btn-text">
+                    {searching ? 'Mengecek...' : 'Cek Status Pasien'}
+                  </span>
                 </button>
               </form>
 
               {searchResult && (
-                <div style={{ marginTop: '1.25rem', padding: '0.9rem 1.25rem', background: '#f5f3ff', color: 'var(--color-primary-dark)', borderRadius: '10px', fontSize: '0.875rem', textAlign: 'center', border: '1px solid #ddd6fe', maxWidth: '600px', margin: '1.25rem auto 0 auto' }}>
+                <div className="patient-search-result">
                   {searchResult}
                 </div>
               )}

@@ -692,29 +692,50 @@ button {
 }
 
 .hero-stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.25rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  gap: 12px;
+
+  /* Garis horizontal di atas */
+  border-top: 1px solid rgba(50, 20, 80, 0.12);
+  padding-top: 20px;
+  margin-top: 24px;
 }
 
 .stat-item {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
 }
 
 .stat-value {
-  font-size: 1.6rem;
+  color: #321450;
   font-weight: 800;
-  color: var(--color-primary-dark);
+  font-size: clamp(0.95rem, 4.2vw, 1.75rem);
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .stat-label {
-  font-size: 0.8125rem;
-  color: var(--color-slate-500);
-  font-weight: 500;
+  color: #5b6475;
+  font-weight: 400;
+  font-size: clamp(0.65rem, 2.7vw, 0.875rem);
+  line-height: 1.4;
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+/* Penyesuaian khusus layar mobile */
+@media (max-width: 640px) {
+  .hero-stats-row {
+    gap: 8px;
+    padding-top: 14px;
+    margin-top: 18px;
+  }
 }
 
 /* Hero Right Visual Card */
@@ -1668,5 +1689,71 @@ button {
 
   .dash-card {
     padding: 1.15rem;
+  }
+}
+
+.patient-search-wrapper {
+  margin-top: 2.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border-light);
+}
+
+.patient-search-form {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  max-width: 650px;
+  margin: 0 auto;
+}
+
+.patient-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.75rem 1.15rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  font-size: 0.9375rem;
+  outline: none;
+}
+
+.patient-search-btn {
+  padding: 0.75rem 1.5rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.patient-search-result {
+  margin: 1.25rem auto 0 auto;
+  padding: 0.9rem 1.25rem;
+  background: #f5f3ff;
+  color: var(--color-primary-dark);
+  border-radius: 10px;
+  font-size: 0.875rem;
+  text-align: center;
+  border: 1px solid #ddd6fe;
+  max-width: 600px;
+}
+
+/* Tampilan Khusus Mobile */
+@media (max-width: 640px) {
+  .patient-search-form {
+    gap: 0.5rem;
+  }
+
+  .patient-search-input {
+    padding: 0.75rem 0.95rem;
+    font-size: 0.875rem;
+  }
+
+  .patient-search-btn {
+    padding: 0.75rem 1rem;
+    min-width: 48px;
+  }
+
+  .patient-search-btn-text {
+    display: none;
   }
 }
