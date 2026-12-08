@@ -18,7 +18,7 @@ export const PatientLocationView: React.FC = () => {
           className="btn btn-primary"
           style={{ padding: '0.5rem 0.95rem', fontSize: '0.8125rem' }}
         >
-          Buka Rute Google Maps &rarr;
+          Buka Rute Google Maps;
         </a>
       </div>
       <div style={{ width: '100%', height: '220px', borderRadius: '10px', overflow: 'hidden', border: '1px solid #e2e8f0' }}>

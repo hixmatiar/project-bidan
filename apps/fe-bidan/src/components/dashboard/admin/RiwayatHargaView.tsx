@@ -1,15 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../../api/client';
 import { pesanErrorApi } from '../../../api/errors';
-import { HargaObatLogItem } from '../../../api/types';
+import { HargaLayananLogItem, HargaObatLogItem } from '../../../api/types';
 import { NotifyFn } from '../helpers';
+import { Pagination } from '../../common/Pagination';
 
 interface RiwayatHargaViewProps {
   notify: NotifyFn;
 }
 
+const HISTORY_PAGE_SIZE = 10;
+
+interface PageMeta {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
+
 export const RiwayatHargaView: React.FC<RiwayatHargaViewProps> = ({ notify }) => {
   const [hargaLogs, setHargaLogs] = useState<HargaObatLogItem[]>([]);
+  const [layananLogs, setLayananLogs] = useState<HargaLayananLogItem[]>([]);
+  const [layananError, setLayananError] = useState<string | null>(null);
+  const [obatPage, setObatPage] = useState<number>(1);
+  const [layananPage, setLayananPage] = useState<number>(1);
+  const [obatMeta, setObatMeta] = useState<PageMeta>({ page: 1, limit: HISTORY_PAGE_SIZE, total: 0, total_pages: 1 });
+  const [layananMeta, setLayananMeta] = useState<PageMeta>({ page: 1, limit: HISTORY_PAGE_SIZE, total: 0, total_pages: 1 });
   const [showAddHargaModal, setShowAddHargaModal] = useState<boolean>(false);
   const [hargaSaving, setHargaSaving] = useState<boolean>(false);
   const [hargaError, setHargaError] = useState<string | null>(null);
@@ -24,10 +40,55 @@ export const RiwayatHargaView: React.FC<RiwayatHargaViewProps> = ({ notify }) =>
 
   const refreshHarga = () => {
     apiClient
-      .post('/harga/list', {})
+      .post('/harga/list', {
+        riwayat_obat_page: obatPage,
+        riwayat_obat_limit: HISTORY_PAGE_SIZE,
+        riwayat_layanan_page: layananPage,
+        riwayat_layanan_limit: HISTORY_PAGE_SIZE
+      })
       .then((res) => {
         const rawObat = res.data?.data?.obat;
         const rawRiwayatObat = res.data?.data?.riwayat_obat;
+        const rawLayanan = res.data?.data?.riwayat_layanan;
+        setLayananError(null);
+        setLayananLogs(
+          Array.isArray(rawLayanan)
+            ? rawLayanan.map((item: any) => ({
+                harga_layanan_id: String(item.harga_layanan_id ?? ''),
+                layanan_id: String(item.layanan_id ?? ''),
+                kode: String(item.kode ?? ''),
+                nama: String(item.nama ?? 'Layanan'),
+                kategori: String(item.kategori || 'Layanan'),
+                satuan: String(item.satuan || 'Kali'),
+                harga: Number(item.harga || 0),
+                berlaku_dari: item.berlaku_dari
+                  ? new Date(item.berlaku_dari).toLocaleDateString('id-ID')
+                  : '-',
+                berlaku_sampai: item.berlaku_sampai
+                  ? new Date(item.berlaku_sampai).toLocaleDateString('id-ID')
+                  : null,
+                diubah_oleh: String(item.diubah_oleh || 'Staf'),
+                alasan: String(item.alasan || '-')
+              }))
+            : []
+        );
+        const rawLayananMeta = res.data?.data?.riwayat_layanan_meta;
+        const layananTotal = Array.isArray(rawLayanan) ? rawLayanan.length : 0;
+        setLayananMeta(
+          rawLayananMeta
+            ? {
+                page: Number(rawLayananMeta.page) || layananPage,
+                limit: Number(rawLayananMeta.limit) || HISTORY_PAGE_SIZE,
+                total: Number(rawLayananMeta.total) || 0,
+                total_pages: Number(rawLayananMeta.total_pages) || 1
+              }
+            : {
+                page: layananPage,
+                limit: HISTORY_PAGE_SIZE,
+                total: layananTotal,
+                total_pages: Math.max(1, Math.ceil(layananTotal / HISTORY_PAGE_SIZE))
+              }
+        );
         if (Array.isArray(rawObat)) {
           const sourceHistory = Array.isArray(rawRiwayatObat)
             ? rawRiwayatObat
@@ -57,9 +118,27 @@ export const RiwayatHargaView: React.FC<RiwayatHargaViewProps> = ({ notify }) =>
             };
           });
           setHargaLogs(mappedLogs);
+          const rawObatMeta = res.data?.data?.riwayat_obat_meta;
+          setObatMeta(
+            rawObatMeta
+              ? {
+                  page: Number(rawObatMeta.page) || obatPage,
+                  limit: Number(rawObatMeta.limit) || HISTORY_PAGE_SIZE,
+                  total: Number(rawObatMeta.total) || 0,
+                  total_pages: Number(rawObatMeta.total_pages) || 1
+                }
+              : {
+                  page: obatPage,
+                  limit: HISTORY_PAGE_SIZE,
+                  total: mappedLogs.length,
+                  total_pages: Math.max(1, Math.ceil(mappedLogs.length / HISTORY_PAGE_SIZE))
+                }
+          );
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        setLayananError(pesanErrorApi(err, 'Gagal memuat riwayat harga layanan.'));
+      });
 
     apiClient
       .post('/inventaris/list', {})
@@ -86,7 +165,7 @@ export const RiwayatHargaView: React.FC<RiwayatHargaViewProps> = ({ notify }) =>
 
   useEffect(() => {
     refreshHarga();
-  }, []);
+  }, [obatPage, layananPage]);
 
   return (
     <>
@@ -156,6 +235,86 @@ export const RiwayatHargaView: React.FC<RiwayatHargaViewProps> = ({ notify }) =>
               )}
             </tbody>
           </table>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.25rem 1rem', borderTop: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#475569', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <span>Riwayat harga obat: {obatMeta.total} data · Halaman {obatMeta.page} dari {obatMeta.total_pages}</span>
+          <Pagination
+            currentPage={obatMeta.page}
+            totalPages={obatMeta.total_pages}
+            onPageChange={setObatPage}
+          />
+        </div>
+      </div>
+
+      <div className="dash-card" style={{ padding: 0, overflow: 'hidden', marginTop: '1rem' }}>
+        <div style={{ padding: '1.25rem', borderBottom: '1px solid #e2e8f0' }}>
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>Riwayat Harga Layanan</h3>
+        </div>
+        <div className="dash-table-wrap">
+          <table className="dash-table">
+            <thead>
+              <tr>
+                <th>Layanan</th>
+                <th>Satuan</th>
+                <th>Harga</th>
+                <th>Berlaku Mulai</th>
+                <th>Status Tarif</th>
+                <th>Keterangan Perubahan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {layananError ? (
+                <tr>
+                  <td colSpan={6} style={{ padding: '2.25rem', textAlign: 'center', color: '#b91c1c' }}>
+                    {layananError}
+                  </td>
+                </tr>
+              ) : layananLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ padding: '2.25rem', textAlign: 'center', color: '#64748b' }}>
+                    Belum ada riwayat penyesuaian harga layanan.
+                  </td>
+                </tr>
+              ) : (
+                layananLogs.map((h) => (
+                  <tr key={h.harga_layanan_id || `${h.layanan_id}-${h.berlaku_dari}`}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{h.nama}</div>
+                      {h.kode && <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{h.kode}</div>}
+                    </td>
+                    <td style={{ color: '#475569' }}>{h.satuan}</td>
+                    <td className="tabular-nums" style={{ fontWeight: 700, color: h.berlaku_sampai ? '#64748b' : '#16a34a' }}>
+                      Rp {(Number(h.harga) || 0).toLocaleString('id-ID')}
+                    </td>
+                    <td style={{ color: '#64748b' }}>{h.berlaku_dari}</td>
+                    <td>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '0.18rem 0.55rem',
+                          borderRadius: '9999px',
+                          background: h.berlaku_sampai ? '#f1f5f9' : '#dcfce7',
+                          color: h.berlaku_sampai ? '#475569' : '#166534'
+                        }}
+                      >
+                        {h.berlaku_sampai ? `Berakhir ${h.berlaku_sampai}` : 'Tarif Aktif'}
+                      </span>
+                    </td>
+                    <td style={{ color: '#475569' }}>{h.alasan || '-'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.25rem 1rem', borderTop: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#475569', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <span>Riwayat harga layanan: {layananMeta.total} data · Halaman {layananMeta.page} dari {layananMeta.total_pages}</span>
+          <Pagination
+            currentPage={layananMeta.page}
+            totalPages={layananMeta.total_pages}
+            onPageChange={setLayananPage}
+          />
         </div>
       </div>
 

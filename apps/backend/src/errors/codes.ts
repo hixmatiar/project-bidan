@@ -70,7 +70,7 @@ export const ERROR_HTTP: Record<ErrorCode, number> = {
 
 export const ERROR_MESSAGE: Record<ErrorCode, string> = {
   'ERR-VAL-01': 'Periksa kembali isian yang ditandai',
-  'ERR-VAL-02': 'Nomor telepon harus diawali 0 atau +62 dan minimal 10 digit',
+  'ERR-VAL-02': 'Nomor telepon harus diawali 08, hanya berisi angka 0-9, dan panjang 10-13 digit',
   'ERR-VAL-03': 'NIK harus 16 digit angka',
   'ERR-VAL-04': 'Gunakan gambar jpg/png/webp maksimal 2 MB',
   'ERR-AUTH-01': 'Anda harus login untuk mengakses halaman ini',
@@ -82,7 +82,7 @@ export const ERROR_MESSAGE: Record<ErrorCode, string> = {
   'ERR-RSV-01': 'Kuota sesi penuh. Silakan pilih sesi berikutnya',
   'ERR-RSV-02': 'NIK sudah terdaftar. Periksa data pasien berikut',
   'ERR-RSV-03': 'Reservasi tidak dapat diubah',
-  'ERR-RSV-04': 'Anda sudah memiliki reservasi pada sesi ini',
+  'ERR-RSV-04': 'Anda sudah memiliki antrean aktif pada sesi ini. Silakan gunakan reservasi yang sudah terdaftar.',
   'ERR-RSV-05': 'Kuota tidak boleh kurang dari jumlah reservasi aktif',
   'ERR-RME-01': 'Peringatan: obat pada resep tercatat sebagai alergi pasien',
   'ERR-RME-02': 'Centang "sudah membaca peringatan" terlebih dahulu',

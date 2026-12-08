@@ -1,8 +1,6 @@
-import bcrypt from 'bcryptjs';
 import ApiError from '../errors/ApiError';
 import { paginate } from '../validation/common';
 import PublicRepository from '../repositories/public.repository';
-import AuthRepository from '../repositories/auth.repository';
 
 export interface ReservasiInput {
   pasien_id?: string;
@@ -15,8 +13,8 @@ export interface ReservasiInput {
   no_hp?: string;
   email?: string;
   jenis_kelamin?: 'P' | 'L';
+  jenis_pembayaran?: 'MANDIRI' | 'BPJS' | 'ASURANSI';
   keluhan?: string;
-  username?: string;
   password?: string;
 }
 
@@ -35,6 +33,22 @@ export class PublicService {
     return this.repository.listJadwal(paginate(limit, 100, 200), unitId ?? null);
   }
 
+  async listAntreanPublik(tanggal?: string, layananId?: string): Promise<Record<string, unknown>[]> {
+    const list = await this.repository.listAntreanPublik(tanggal ?? null, layananId ?? null);
+    return list.map((item) => ({
+      antrean_id: item.reservasi_id ?? item.antrean_id,
+      jadwal_id: item.jadwal_id,
+      nomor_antrean: item.nomor_antrean,
+      nama_samaran: `Pasien ${String(item.nomor_antrean).padStart(3, '0')}`,
+      status: item.status,
+      waktu_estimasi: item.estimasi_jam,
+      nama_layanan: item.nama_layanan,
+      jam_mulai: item.jam_mulai,
+      jam_selesai: item.jam_selesai,
+      tanggal: item.tanggal
+    }));
+  }
+
   async cekPasien(nik?: string, noRm?: string): Promise<Record<string, unknown>> {
     const pasien = await this.repository.findPasien(nik ?? null, noRm ?? null);
     return pasien ? { terdaftar: true, ...pasien } : { terdaftar: false };
@@ -47,13 +61,21 @@ export class PublicService {
     }
 
     let pasienId = body.pasien_id;
+    if (pasienId && typeof this.repository.findPasienById === 'function') {
+      const byId = await this.repository.findPasienById(pasienId);
+      if (!byId) {
+        throw ApiError.notFound('Profil pasien tidak ditemukan');
+      }
+      pasienId = byId.pasien_id;
+    }
+
     if (!pasienId && body.nik) {
-      const existing = await this.repository.findPasien(body.nik, null);
+      const existing = await this.repository.findPasien(body.nik.trim(), null);
       if (existing) {
         pasienId = existing.pasien_id;
       } else {
         pasienId = await this.repository.createPasienRingkas({
-          nik: body.nik,
+          nik: body.nik.trim(),
           nama: body.nama,
           noHp: body.no_hp,
           email: body.email,
@@ -66,26 +88,13 @@ export class PublicService {
       throw ApiError.badRequest('pasien_id atau NIK pasien wajib diisi');
     }
 
-    if (body.password && (body.username || body.nama) && body.email && body.nik) {
-      try {
-        const authRepo = new AuthRepository();
-        const uname = (body.username ?? body.nama ?? body.nik).trim();
-        const existingAkun = await authRepo.findAkunByUsername(uname);
-        if (!existingAkun) {
-          const hash = await bcrypt.hash(body.password, 10);
-          await authRepo.registerPasienAkun({
-            username: uname,
-            passwordHash: hash,
-            nik: body.nik.trim(),
-            nama: (body.nama ?? uname).trim(),
-            email: body.email.trim(),
-            noHp: body.no_hp?.trim(),
-            jenisKelamin: body.jenis_kelamin
-          });
-        }
-      } catch {
-        // Abaikan jika akun sudah ada, lanjutkan pembuatan tiket reservasi
-      }
+    if (typeof this.repository.createReservasiTransactional === 'function') {
+      return this.repository.createReservasiTransactional({
+        pasienId,
+        jadwalId,
+        layananId: body.layanan_id,
+        metode: body.metode_daftar ?? 'ONLINE'
+      });
     }
 
     const slot = await this.repository.findJadwalSlot(jadwalId);
@@ -103,7 +112,6 @@ export class PublicService {
       pasienId,
       jadwalId,
       layananId: body.layanan_id,
-      nomor: urutan,
       offset: (urutan - 1) * slot.durasi_per_pasien,
       jam: slot.jam_mulai,
       metode: body.metode_daftar ?? 'ONLINE'

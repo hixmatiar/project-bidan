@@ -73,6 +73,17 @@ export class KeuanganRepository {
     return result.recordset[0]?.penjamin_id ?? null;
   }
 
+  async findPenjaminAsuransi(): Promise<string | null> {
+    const result = await db.query<{ penjamin_id: string }>(
+      `SELECT TOP 1 penjamin_id
+         FROM [Penjamin]
+        WHERE aktif = 1 AND jenis = 'ASURANSI'
+        ORDER BY nama ASC`,
+      {}
+    );
+    return result.recordset[0]?.penjamin_id ?? null;
+  }
+
   async findAnyPenjamin(): Promise<string | null> {
     const result = await db.query<{ penjamin_id: string }>(
       `SELECT TOP 1 penjamin_id FROM [Penjamin] WHERE aktif = 1 ORDER BY nama ASC`,
@@ -133,42 +144,106 @@ export class KeuanganRepository {
       qty?: number;
       harga_satuan?: number;
       subtotal?: number;
-    }>
+    }>,
+    penyesuaian?: {
+      biaya_administrasi?: number;
+      biaya_tambahan?: number;
+      diskon?: number;
+      catatan_penyesuaian?: string | null;
+    }
   ): Promise<number> {
-    for (const item of items) {
-      const hasLay = Boolean(item.layanan_id);
-      const hasObt = Boolean(item.obat_id);
-      const hasPkt = Boolean(item.paket_id);
-      if (Number(hasLay) + Number(hasObt) + Number(hasPkt) !== 1) {
-        continue;
+    return db.transaction(async (tx) => {
+      for (const item of items) {
+        const hasLay = Boolean(item.layanan_id);
+        const hasObt = Boolean(item.obat_id);
+        const hasPkt = Boolean(item.paket_id);
+        if (Number(hasLay) + Number(hasObt) + Number(hasPkt) !== 1) {
+          continue;
+        }
+        const qty = item.qty && item.qty > 0 ? Number(item.qty) : 1;
+        let harga = item.harga_satuan !== undefined && Number(item.harga_satuan) > 0 ? Number(item.harga_satuan) : 0;
+
+        if (harga <= 0 && item.layanan_id) {
+          const hr = await db.queryInTx<{ harga: number }>(
+            tx,
+            `SELECT TOP 1 harga FROM [Harga_Layanan]
+              WHERE layanan_id = @lid
+                AND (berlaku_sampai IS NULL OR berlaku_sampai >= CAST(SYSDATETIME() AS DATE))
+              ORDER BY berlaku_dari DESC`,
+            { lid: item.layanan_id }
+          );
+          harga = Number(hr.recordset[0]?.harga ?? 0);
+        } else if (harga <= 0 && item.obat_id) {
+          const ho = await db.queryInTx<{ harga_jual: number }>(
+            tx,
+            `SELECT TOP 1 harga_jual FROM [Harga_Obat]
+              WHERE obat_id = @oid
+                AND (berlaku_sampai IS NULL OR berlaku_sampai >= CAST(SYSDATETIME() AS DATE))
+              ORDER BY berlaku_dari DESC`,
+            { oid: item.obat_id }
+          );
+          harga = Number(ho.recordset[0]?.harga_jual ?? 0);
+        }
+
+        const hargaRounded = Math.round(harga * 100) / 100;
+        const subtotal = Math.round(qty * hargaRounded * 100) / 100;
+
+        await db.queryInTx(
+          tx,
+          `INSERT INTO [Tagihan_Rincian] (tagihan_id, layanan_id, obat_id, paket_id, qty, harga_satuan, subtotal)
+           VALUES (@tagihan_id, @layanan_id, @obat_id, @paket_id, @qty, @harga_satuan, @subtotal)`,
+          {
+            tagihan_id: tagihanId,
+            layanan_id: item.layanan_id ?? null,
+            obat_id: item.obat_id ?? null,
+            paket_id: item.paket_id ?? null,
+            qty,
+            harga_satuan: hargaRounded,
+            subtotal
+          }
+        );
       }
-      const qty = item.qty && item.qty > 0 ? Number(item.qty) : 1;
-      const harga = item.harga_satuan ? Number(item.harga_satuan) : 0;
-      const subtotal = item.subtotal !== undefined ? Number(item.subtotal) : qty * harga;
-      await db.query(
-        `INSERT INTO [Tagihan_Rincian] (tagihan_id, layanan_id, obat_id, paket_id, qty, harga_satuan, subtotal)
-         VALUES (@tagihan_id, @layanan_id, @obat_id, @paket_id, @qty, @harga_satuan, @subtotal)`,
+
+      const biayaAdmin =
+        penyesuaian?.biaya_administrasi !== undefined ? Math.max(0, Math.round(Number(penyesuaian.biaya_administrasi) * 100) / 100) : null;
+      const biayaTambahan =
+        penyesuaian?.biaya_tambahan !== undefined ? Math.max(0, Math.round(Number(penyesuaian.biaya_tambahan) * 100) / 100) : null;
+      const diskon =
+        penyesuaian?.diskon !== undefined ? Math.max(0, Math.round(Number(penyesuaian.diskon) * 100) / 100) : null;
+
+      const updatedRes = await db.queryInTx<{ total_tagihan: number }>(
+        tx,
+        `DECLARE @sumTot DECIMAL(14,2) = ISNULL((SELECT CAST(SUM(subtotal) AS DECIMAL(14,2)) FROM [Tagihan_Rincian] WHERE tagihan_id = @id), 0);
+         UPDATE [Tagihan]
+            SET biaya_administrasi = COALESCE(@biayaAdmin, biaya_administrasi),
+                biaya_tambahan = COALESCE(@biayaTambahan, biaya_tambahan),
+                diskon = COALESCE(@diskon, diskon),
+                catatan_penyesuaian = COALESCE(@catatan, catatan_penyesuaian),
+                total_tagihan = CASE
+                  WHEN (@sumTot + COALESCE(@biayaAdmin, biaya_administrasi) + COALESCE(@biayaTambahan, biaya_tambahan) - COALESCE(@diskon, diskon)) < total_dibayar
+                  THEN total_dibayar
+                  WHEN (@sumTot + COALESCE(@biayaAdmin, biaya_administrasi) + COALESCE(@biayaTambahan, biaya_tambahan) - COALESCE(@diskon, diskon)) < 0
+                  THEN 0
+                  ELSE (@sumTot + COALESCE(@biayaAdmin, biaya_administrasi) + COALESCE(@biayaTambahan, biaya_tambahan) - COALESCE(@diskon, diskon))
+                END,
+                status = CASE
+                  WHEN total_dibayar >= (@sumTot + COALESCE(@biayaAdmin, biaya_administrasi) + COALESCE(@biayaTambahan, biaya_tambahan) - COALESCE(@diskon, diskon))
+                       AND (@sumTot + COALESCE(@biayaAdmin, biaya_administrasi) + COALESCE(@biayaTambahan, biaya_tambahan) - COALESCE(@diskon, diskon)) > 0
+                  THEN 'LUNAS'
+                  ELSE 'BELUM_LUNAS'
+                END
+         OUTPUT INSERTED.total_tagihan
+          WHERE tagihan_id = @id`,
         {
-          tagihan_id: tagihanId,
-          layanan_id: item.layanan_id ?? null,
-          obat_id: item.obat_id ?? null,
-          paket_id: item.paket_id ?? null,
-          qty,
-          harga_satuan: harga,
-          subtotal
+          id: tagihanId,
+          biayaAdmin,
+          biayaTambahan,
+          diskon,
+          catatan: penyesuaian?.catatan_penyesuaian ?? null
         }
       );
-    }
-    const updatedRes = await db.query<{ total_tagihan: number }>(
-      `DECLARE @sumTot DECIMAL(18,2) = ISNULL((SELECT SUM(subtotal) FROM [Tagihan_Rincian] WHERE tagihan_id = @id), 0);
-       UPDATE [Tagihan]
-          SET total_tagihan = CASE WHEN @sumTot < total_dibayar THEN total_dibayar ELSE @sumTot END,
-              status = CASE WHEN total_dibayar >= @sumTot AND @sumTot > 0 THEN 'LUNAS' ELSE 'BELUM_LUNAS' END
-       OUTPUT INSERTED.total_tagihan
-        WHERE tagihan_id = @id`,
-      { id: tagihanId }
-    );
-    return Number(updatedRes.recordset[0]?.total_tagihan ?? 0);
+      return Number(updatedRes.recordset[0]?.total_tagihan ?? 0);
+    });
   }
 
   async findTagihanIdByKunjungan(kunjunganId: string): Promise<string | null> {
@@ -192,9 +267,70 @@ export class KeuanganRepository {
   async listRincian(tagihanId: string): Promise<Record<string, unknown>[]> {
     const result = await db.query<Record<string, unknown>>(
       `SELECT tr.rincian_id, tr.obat_id, tr.layanan_id, tr.paket_id, tr.qty,
-              tr.harga_satuan, tr.subtotal
-         FROM [Tagihan_Rincian] tr WHERE tr.tagihan_id = @id`,
+              tr.harga_satuan, tr.subtotal,
+              COALESCE(lm.nama, ob.nama_dagang, ob.nama_generik, pk.nama, N'Item Tagihan') AS nama_item,
+              CASE WHEN tr.layanan_id IS NOT NULL THEN 'LAYANAN'
+                   WHEN tr.obat_id IS NOT NULL THEN 'OBAT'
+                   ELSE 'PAKET' END AS tipe_item
+         FROM [Tagihan_Rincian] tr
+         LEFT JOIN [Layanan_Medis] lm ON lm.layanan_id = tr.layanan_id
+         LEFT JOIN [Obat] ob ON ob.obat_id = tr.obat_id
+         LEFT JOIN [Paket_Layanan] pk ON pk.paket_id = tr.paket_id
+        WHERE tr.tagihan_id = @id
+        ORDER BY CASE WHEN tr.layanan_id IS NOT NULL THEN 0 ELSE 1 END ASC, tr.rincian_id ASC`,
       { id: tagihanId }
+    );
+    return result.recordset;
+  }
+
+  async listPembayaranTagihan(tagihanId: string): Promise<Record<string, unknown>[]> {
+    const result = await db.query<Record<string, unknown>>(
+      `SELECT pb.pembayaran_id, pb.jumlah, pb.metode, pb.jenis, pb.waktu_bayar,
+              pj.nama AS penjamin_nama, pj.jenis AS penjamin_jenis,
+              ISNULL(s.nama, N'Kasir') AS kasir_nama
+         FROM [Pembayaran] pb
+         LEFT JOIN [Penjamin] pj ON pj.penjamin_id = pb.penjamin_id
+         LEFT JOIN [Staf] s ON s.staf_id = pb.kasir_staf_id
+        WHERE pb.tagihan_id = @id
+        ORDER BY pb.waktu_bayar DESC`,
+      { id: tagihanId }
+    );
+    return result.recordset;
+  }
+
+  async listResepByKunjungan(kunjunganId: string): Promise<Record<string, unknown>[]> {
+    const result = await db.query<Record<string, unknown>>(
+      `SELECT r.resep_id,
+              r.kunjungan_id,
+              r.tanggal,
+              r.status,
+              ISNULL(r.status_penyerahan, 'BELUM_DISERAHKAN') AS resep_status_penyerahan,
+              rd.obat_id,
+              ob.kode AS kode_obat,
+              COALESCE(ob.nama_dagang, ob.nama_generik) AS nama_obat,
+              ob.nama_generik,
+              ob.satuan,
+              CAST(rd.jumlah AS INT) AS jumlah,
+              CAST(ISNULL(rd.qty_diserahkan, 0) AS INT) AS qty_diserahkan,
+              CAST(ISNULL(rd.qty_ditebus_luar, 0) AS INT) AS qty_ditebus_luar,
+              ISNULL(rd.status_penyerahan, 'BELUM_DISERAHKAN') AS status_penyerahan,
+              rd.sumber_pemenuhan,
+              rd.aturan_pakai,
+              ISNULL(ob.stok_saat_ini, 0) AS stok_tersedia,
+              ISNULL(ho.harga_jual, 0) AS harga_jual
+         FROM [Resep] r
+         JOIN [Resep_Detail] rd ON rd.resep_id = r.resep_id
+         JOIN [Obat] ob ON ob.obat_id = rd.obat_id
+         OUTER APPLY (
+           SELECT TOP 1 h.harga_jual
+             FROM [Harga_Obat] h
+            WHERE h.obat_id = ob.obat_id
+              AND (h.berlaku_sampai IS NULL OR h.berlaku_sampai >= CAST(SYSDATETIME() AS DATE))
+            ORDER BY CASE WHEN h.berlaku_sampai IS NULL THEN 0 ELSE 1 END ASC, h.berlaku_dari DESC
+         ) ho
+        WHERE r.kunjungan_id = @kid
+        ORDER BY r.tanggal DESC, ob.nama_generik ASC`,
+      { kid: kunjunganId }
     );
     return result.recordset;
   }
@@ -256,6 +392,10 @@ export class KeuanganRepository {
               t.kunjungan_id,
               t.total_tagihan,
               t.total_dibayar,
+              t.biaya_administrasi,
+              t.biaya_tambahan,
+              t.diskon,
+              t.catatan_penyesuaian,
               t.total_tagihan AS total,
               t.total_dibayar AS terbayar,
               (t.total_tagihan - t.total_dibayar) AS sisa,
@@ -348,7 +488,7 @@ export class KeuanganRepository {
          LEFT JOIN [Reservasi] r ON r.reservasi_id = k.reservasi_id
         WHERE t.status = 'LUNAS'
           AND k.status <> 'BATAL'
-          AND (r.reservasi_id IS NULL OR r.status <> 'DIBATALKAN')
+          AND (r.reservasi_id IS NULL OR r.status NOT IN ('BATAL', 'DIBATALKAN'))
           AND pb.waktu_bayar >= CAST(@dari AS DATETIME2)
           AND pb.waktu_bayar < DATEADD(DAY, 1, CAST(@sampai AS DATETIME2))
         GROUP BY UPPER(pj.jenis)`,
@@ -374,7 +514,7 @@ export class KeuanganRepository {
          LEFT JOIN [Reservasi] r ON r.reservasi_id = k.reservasi_id
         WHERE t.status = 'LUNAS'
           AND k.status <> 'BATAL'
-          AND (r.reservasi_id IS NULL OR r.status <> 'DIBATALKAN')
+          AND (r.reservasi_id IS NULL OR r.status NOT IN ('BATAL', 'DIBATALKAN'))
           AND pb.waktu_bayar >= CAST(@dari AS DATETIME2)
           AND pb.waktu_bayar < DATEADD(DAY, 1, CAST(@sampai AS DATETIME2))
         GROUP BY CONVERT(VARCHAR(10), CAST(pb.waktu_bayar AS DATE), 23), UPPER(pj.jenis), pb.metode
@@ -457,6 +597,7 @@ export class KeuanganRepository {
               o.nama_dagang,
               o.kategori,
               o.satuan,
+              ISNULL(o.stok_saat_ini, 0) AS stok_saat_ini,
               ISNULL(ho.harga_jual, 0) AS harga_jual,
               ho.berlaku_dari,
               ho.berlaku_sampai,
@@ -475,29 +616,83 @@ export class KeuanganRepository {
     return result.recordset;
   }
 
-  async listSemuaRiwayatHargaObat(): Promise<Record<string, unknown>[]> {
-    const result = await db.query<Record<string, unknown>>(
-      `SELECT ho.harga_obat_id,
-              o.obat_id,
-              o.kode,
-              o.nama_generik,
-              o.nama_dagang,
-              o.kategori,
-              o.satuan,
-              ho.harga_jual,
-              ho.berlaku_dari,
-              ho.berlaku_sampai,
-              ISNULL(s.nama, N'Staf Farmasi') AS diubah_oleh,
-              ho.alasan
-         FROM [Harga_Obat] ho
-         JOIN [Obat] o ON o.obat_id = ho.obat_id
-         LEFT JOIN [Staf] s ON s.staf_id = ho.diubah_oleh
-        WHERE o.aktif = 1
-        ORDER BY CASE WHEN ho.berlaku_sampai IS NULL THEN 0 ELSE 1 END ASC,
-                 ho.berlaku_dari DESC,
-                 o.nama_generik ASC`
-    );
-    return result.recordset;
+  async listSemuaRiwayatHargaObat(
+    limit: number,
+    offset: number
+  ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+    const [countRes, dataRes] = await Promise.all([
+      db.query<{ total: number }>(
+        `SELECT COUNT(*) AS total
+           FROM [Harga_Obat] ho
+           JOIN [Obat] o ON o.obat_id = ho.obat_id
+          WHERE o.aktif = 1`
+      ),
+      db.query<Record<string, unknown>>(
+        `SELECT ho.harga_obat_id,
+                o.obat_id,
+                o.kode,
+                o.nama_generik,
+                o.nama_dagang,
+                o.kategori,
+                o.satuan,
+                ho.harga_jual,
+                ho.berlaku_dari,
+                ho.berlaku_sampai,
+                ISNULL(s.nama, N'Staf Farmasi') AS diubah_oleh,
+                ho.alasan
+           FROM [Harga_Obat] ho
+           JOIN [Obat] o ON o.obat_id = ho.obat_id
+           LEFT JOIN [Staf] s ON s.staf_id = ho.diubah_oleh
+          WHERE o.aktif = 1
+          ORDER BY CASE WHEN ho.berlaku_sampai IS NULL THEN 0 ELSE 1 END ASC,
+                   ho.berlaku_dari DESC,
+                   o.nama_generik ASC,
+                   ho.harga_obat_id ASC
+          OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY`,
+        { limit, offset }
+      )
+    ]);
+    return { rows: dataRes.recordset, total: Number(countRes.recordset[0]?.total ?? 0) };
+  }
+
+  async listSemuaRiwayatHargaLayanan(
+    limit: number,
+    offset: number
+  ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+    const [countRes, dataRes] = await Promise.all([
+      db.query<{ total: number }>(
+        `SELECT COUNT(*) AS total
+           FROM [Harga_Layanan] hl
+           JOIN [Layanan_Medis] l ON l.layanan_id = hl.layanan_id
+          WHERE l.aktif = 1`
+      ),
+      db.query<Record<string, unknown>>(
+        `SELECT hl.harga_layanan_id,
+                l.layanan_id,
+                l.kode,
+                l.nama,
+                l.kategori,
+                l.satuan,
+                hl.kelas_id,
+                hl.penjamin_id,
+                ISNULL(hl.harga, 0) AS harga,
+                hl.berlaku_dari,
+                hl.berlaku_sampai,
+                ISNULL(s.nama, N'Staf') AS diubah_oleh,
+                hl.alasan
+           FROM [Harga_Layanan] hl
+           JOIN [Layanan_Medis] l ON l.layanan_id = hl.layanan_id
+           LEFT JOIN [Staf] s ON s.staf_id = hl.diubah_oleh
+          WHERE l.aktif = 1
+          ORDER BY CASE WHEN hl.berlaku_sampai IS NULL THEN 0 ELSE 1 END ASC,
+                   hl.berlaku_dari DESC,
+                   l.nama ASC,
+                   hl.harga_layanan_id ASC
+          OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY`,
+        { limit, offset }
+      )
+    ]);
+    return { rows: dataRes.recordset, total: Number(countRes.recordset[0]?.total ?? 0) };
   }
 
   async closeHargaLayanan(layananId: string): Promise<void> {

@@ -211,4 +211,24 @@ describe('InventarisService', () => {
     expect(repo.markResepDiserahkan).toHaveBeenCalledWith('resep-1');
     expect(hasil).toEqual({ resep_id: 'resep-1', kode_hasil: 0 });
   });
+
+  test('restock KELUAR menolak mutasi jika jumlah melebihi stok tersedia atau stok 0', async () => {
+    repo.findObat.mockResolvedValue('obat-1');
+    repo.listBatch.mockResolvedValue([{ batch_id: 'batch-1', stok: 2 }]);
+
+    const errLebih = await ambilError(
+      service.restock('obat-1', { jenis: 'KELUAR', jumlah: 5, harga_beli: 0, keterangan: 'Tes kurang' }, 'staf-1')
+    );
+    expect(errLebih.statusCode).toBe(422);
+    expect(errLebih.message).toBe('Jumlah stok KELUAR (5 unit) lebih dari stok yang tersedia (2 unit).');
+    expect(repo.createBatch).not.toHaveBeenCalled();
+
+    repo.listBatch.mockResolvedValue([]);
+    const errNol = await ambilError(
+      service.restock('obat-1', { jenis: 'KELUAR', jumlah: 1, harga_beli: 0, keterangan: 'Tes kosong' }, 'staf-1')
+    );
+    expect(errNol.statusCode).toBe(422);
+    expect(errNol.message).toBe('Jumlah stok KELUAR (1 unit) lebih dari stok yang tersedia (0 unit).');
+    expect(repo.createBatch).not.toHaveBeenCalled();
+  });
 });

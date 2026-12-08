@@ -1,25 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type sql from 'mssql';
 import KlinisRepository from '../src/repositories/klinis.repository';
+import InventarisRepository from '../src/repositories/inventaris.repository';
 import db from '../src/db/pool';
 
-describe('Fase 1 — Alur Tulis RME Atomik, FEFO, Red-Flag Alergi, & Koreksi Append-Only', () => {
+describe('Fase 1 — Alur Tulis RME, Pemisahan Penyerahan Obat FEFO, Red-Flag Alergi, & Koreksi Append-Only', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  test('membatalkan seluruh transaksi (rollback penuh) bila stok obat FEFO tidak mencukupi (ERR-INV-01)', async () => {
-    let rolledBack = false;
+  test('tetap menyimpan RME dan resep walaupun stok obat PMB kosong atau tidak mencukupi tanpa memotong stok dan tanpa menagih obat', async () => {
     const executedQueries: string[] = [];
 
-    jest.spyOn(db, 'transaction').mockImplementation(async <T>(fn: (tx: sql.Transaction) => Promise<T>): Promise<T> => {
-      try {
-        return await fn({} as sql.Transaction);
-      } catch (err) {
-        rolledBack = true;
-        throw err;
-      }
-    });
+    jest.spyOn(db, 'transaction').mockImplementation(async <T>(fn: (tx: sql.Transaction) => Promise<T>): Promise<T> =>
+      fn({} as sql.Transaction)
+    );
 
     jest.spyOn(db, 'queryInTx').mockImplementation(async (_tx, text) => {
       executedQueries.push(text);
@@ -75,34 +70,42 @@ describe('Fase 1 — Alur Tulis RME Atomik, FEFO, Red-Flag Alergi, & Koreksi App
       if (text.includes('FROM [Layanan_Medis]')) {
         return { recordset: [{ layanan_id: '77777777-7777-7777-7777-777777777777' }], rowsAffected: [1] } as never;
       }
-      if (text.includes('FROM [Stok_Batch] sb WITH (UPDLOCK, ROWLOCK)')) {
-        // Stok aktif hanya 3, padahal diminta 10 -> wajib gagal ERR-INV-01 & rollback!
-        return {
-          recordset: [{ batch_id: '88888888-8888-8888-8888-888888888888', gudang_id: '99999999-9999-9999-9999-999999999999', jumlah: 3 }],
-          rowsAffected: [1]
-        } as never;
+      if (text.includes('total_batch')) {
+        // Stok hanya 3, padahal diresepkan 10 -> simpanRme tetap berhasil!
+        return { recordset: [{ total_batch: 3, stok_col: 3 }], rowsAffected: [1] } as never;
+      }
+      if (text.includes('FROM [Harga_Layanan]')) {
+        return { recordset: [{ harga: 50000 }], rowsAffected: [1] } as never;
+      }
+      if (text.includes('SELECT CAST') && text.includes('FROM [Tagihan]')) {
+        return { recordset: [{ total: 50000 }], rowsAffected: [1] } as never;
       }
       return { recordset: [], rowsAffected: [1] } as never;
     });
 
     const repo = new KlinisRepository();
-    await expect(
-      repo.simpanRme({
-        pasien_id: '11111111-1111-1111-1111-111111111111',
-        keluhan: 'Kontrol kehamilan trimester 2',
-        kode_icd10: 'Z34.8',
-        diagnosa: 'Pengawasan Kehamilan Normal Rutin (ANC Terpadu)',
-        resep_obat: [{ obat_id: '22222222-2222-2222-2222-222222222222', qty: 10 }],
-        stafId: '33333333-3333-3333-3333-333333333333'
-      })
-    ).rejects.toMatchObject({
-      statusCode: 422,
-      errorId: 'ERR-INV-01'
+    const res = await repo.simpanRme({
+      pasien_id: '11111111-1111-1111-1111-111111111111',
+      keluhan: 'Kontrol kehamilan trimester 2',
+      kode_icd10: 'Z34.8',
+      diagnosa: 'Pengawasan Kehamilan Normal Rutin (ANC Terpadu)',
+      resep_obat: [{ obat_id: '22222222-2222-2222-2222-222222222222', qty: 10 }],
+      stafId: '33333333-3333-3333-3333-333333333333'
     });
 
-    expect(rolledBack).toBe(true);
-    // Tagihan belum sempat dibuat karena rollback terjadi saat cek stok
-    expect(executedQueries.some((q) => q.includes('INSERT INTO [Tagihan]'))).toBe(false);
+    expect(res.resep_id).toBeTruthy();
+    expect(res.resep_items).toEqual([
+      {
+        obat_id: '22222222-2222-2222-2222-222222222222',
+        qty_diminta: 10,
+        stok_tersedia: 3,
+        status_penyerahan: 'BELUM_DISERAHKAN'
+      }
+    ]);
+    // Tidak memotong Stok_Batch, tidak membuat Pengeluaran_Obat, dan tidak menagih obat saat RME disimpan
+    expect(executedQueries.some((q) => q.includes('UPDATE [Stok_Batch]'))).toBe(false);
+    expect(executedQueries.some((q) => q.includes('INSERT INTO [Pengeluaran_Obat]'))).toBe(false);
+    expect(executedQueries.some((q) => q.includes('INSERT INTO [Tagihan_Rincian]') && q.includes('@oid'))).toBe(false);
   });
 
   test('menolak simpan resep bila obat cocok dengan Alergi_Kondisi aktif pasien tanpa override (ERR-RME-01 & ERR-RME-02)', async () => {
@@ -165,52 +168,49 @@ describe('Fase 1 — Alur Tulis RME Atomik, FEFO, Red-Flag Alergi, & Koreksi App
     });
   });
 
-  test('memotong stok secara FEFO lintas beberapa batch, mencatat Kunjungan_Diagnosa, Mutasi_Stok, dan Tagihan atomik', async () => {
-    const pasienId = randomUUID().toUpperCase();
+  test('penyerahan obat resep memotong stok secara FEFO lintas beberapa batch, mencatat Mutasi_Stok, dan menambah Tagihan hanya sejumlah yang diserahkan PMB', async () => {
+    const resepId = randomUUID().toUpperCase();
+    const kunjunganId = randomUUID().toUpperCase();
     const obatId = randomUUID().toUpperCase();
     const batchNear = randomUUID().toUpperCase();
     const batchFar = randomUUID().toUpperCase();
     const gudangId = randomUUID().toUpperCase();
     const tagihanId = randomUUID().toUpperCase();
+    const stafId = randomUUID().toUpperCase();
 
     const deductedBatches: Array<{ batchId: string; ambil: number }> = [];
-    const mutasiRecorded: Array<{ batchId: string; negAmbil: number }> = [];
-    let diagnosaLinked = false;
+    const mutasiRecorded: Array<{ batchId: string; qty: number }> = [];
+    let billedQty = 0;
 
+    jest.spyOn(db, 'query').mockResolvedValue({ recordset: [], rowsAffected: [0] } as never);
     jest.spyOn(db, 'transaction').mockImplementation(async <T>(fn: (tx: sql.Transaction) => Promise<T>): Promise<T> =>
       fn({} as sql.Transaction)
     );
 
     jest.spyOn(db, 'queryInTx').mockImplementation(async (_tx, text, params = {}) => {
-      if (text.includes('FROM [Pasien]')) return { recordset: [{ pasien_id: pasienId }], rowsAffected: [1] } as never;
-      if (text.includes('FROM [Alergi_Kondisi]')) return { recordset: [], rowsAffected: [0] } as never;
-      if (text.includes('FROM [Obat]') && text.includes('SELECT TOP 1')) {
+      if (text.includes('FROM [Resep] WITH (UPDLOCK, ROWLOCK)')) {
         return {
-          recordset: [{ obat_id: obatId, nama_generik: 'Tablet Tambah Darah', nama_dagang: 'Sangobion', golongan: 'SUPLEMEN' }],
+          recordset: [{ resep_id: resepId, kunjungan_id: kunjunganId, tanggal: '2026-11-28', status_penyerahan: 'BELUM_DISERAHKAN' }],
           rowsAffected: [1]
         } as never;
       }
-      if (text.includes('FROM [Staf]')) return { recordset: [{ staf_id: randomUUID().toUpperCase() }], rowsAffected: [1] } as never;
-      if (text.includes('FROM [Unit_Pelayanan]')) return { recordset: [{ unit_id: randomUUID().toUpperCase() }], rowsAffected: [1] } as never;
-      if (text.includes('FROM [Penjamin]')) return { recordset: [{ penjamin_id: randomUUID().toUpperCase() }], rowsAffected: [1] } as never;
-      if (text.includes('FROM [Reservasi]') && text.includes('SELECT TOP 1')) return { recordset: [], rowsAffected: [0] } as never;
-      if (text.includes('today_iso')) return { recordset: [{ today_iso: '2026-11-28' }], rowsAffected: [1] } as never;
-      if (text.includes('FROM [Kunjungan] k') && text.includes('NOT IN')) return { recordset: [], rowsAffected: [0] } as never;
-      if (text.includes('FROM [Diagnosa]')) {
+      if (text.includes('FROM [Kunjungan] WHERE kunjungan_id')) {
+        return { recordset: [{ koreksi_dari_id: null }], rowsAffected: [1] } as never;
+      }
+      if (text.includes('FROM [Resep_Detail] rd WITH (UPDLOCK, ROWLOCK)')) {
         return {
-          recordset: [{ diagnosa_id: randomUUID().toUpperCase(), kode_icd: 'D50.9', nama: 'Anemia Defisiensi Besi pada Ibu Hamil' }],
+          recordset: [{
+            obat_id: obatId,
+            nama_obat: 'Tablet Tambah Darah',
+            jumlah: 7,
+            qty_diserahkan: 0,
+            qty_ditebus_luar: 0,
+            status_penyerahan: 'BELUM_DISERAHKAN'
+          }],
           rowsAffected: [1]
         } as never;
-      }
-      if (text.includes('INSERT INTO [Kunjungan_Diagnosa]')) {
-        diagnosaLinked = true;
-        return { recordset: [], rowsAffected: [1] } as never;
-      }
-      if (text.includes('FROM [Layanan_Medis]')) {
-        return { recordset: [{ layanan_id: randomUUID().toUpperCase() }], rowsAffected: [1] } as never;
       }
       if (text.includes('FROM [Stok_Batch] sb WITH (UPDLOCK, ROWLOCK)')) {
-        // Batch terdekat punya 4 pcs, batch kedua punya 10 pcs; diminta 7 pcs -> harus ambil 4 dari batchNear lalu 3 dari batchFar!
         return {
           recordset: [
             { batch_id: batchNear, gudang_id: gudangId, jumlah: 4 },
@@ -224,39 +224,101 @@ describe('Fase 1 — Alur Tulis RME Atomik, FEFO, Red-Flag Alergi, & Koreksi App
         return { recordset: [], rowsAffected: [1] } as never;
       }
       if (text.includes('INSERT INTO [Mutasi_Stok]')) {
-        mutasiRecorded.push({ batchId: String(params.bid), negAmbil: Number(params.negAmbil) });
+        mutasiRecorded.push({ batchId: String(params.bid), qty: Number(params.ambil) });
         return { recordset: [], rowsAffected: [1] } as never;
       }
       if (text.includes('FROM [Tagihan]')) {
-        return { recordset: [{ tagihan_id: tagihanId, status: 'BELUM_LUNAS', total_dibayar: 0 }], rowsAffected: [1] } as never;
+        return { recordset: [{ tagihan_id: tagihanId, status: 'BELUM_LUNAS' }], rowsAffected: [1] } as never;
       }
-      if (text.includes('FROM [Harga_Layanan]')) return { recordset: [{ harga: 75000 }], rowsAffected: [1] } as never;
       if (text.includes('FROM [Harga_Obat]')) return { recordset: [{ harga_jual: 15000 }], rowsAffected: [1] } as never;
-      if (text.includes('SELECT CAST(ISNULL(SUM(subtotal), 0)')) return { recordset: [{ total: 180000 }], rowsAffected: [1] } as never;
-
+      if (text.includes('FROM [Tagihan_Rincian]')) return { recordset: [], rowsAffected: [0] } as never;
+      if (text.includes('INSERT INTO [Tagihan_Rincian]')) {
+        billedQty += Number(params.qty ?? 0);
+        return { recordset: [], rowsAffected: [1] } as never;
+      }
       return { recordset: [], rowsAffected: [1] } as never;
     });
 
-    const repo = new KlinisRepository();
-    const res = await repo.simpanRme({
-      pasien_id: pasienId,
-      keluhan: 'Pusing dan lemas saat hamil 24 minggu',
-      kode_icd10: 'D50.9',
-      diagnosa: 'Anemia Defisiensi Besi pada Ibu Hamil',
-      resep_obat: [{ obat_id: obatId, qty: 7 }],
-      stafId: randomUUID().toUpperCase()
+    const invRepo = new InventarisRepository();
+    const res = await invRepo.prosesPenyerahanResep({
+      resepId,
+      stafId,
+      items: [{ obat_id: obatId, aksi: 'SERAHKAN_PMB', qty: 7 }]
     });
 
-    expect(diagnosaLinked).toBe(true);
     expect(deductedBatches).toEqual([
       { batchId: batchNear, ambil: 4 },
       { batchId: batchFar, ambil: 3 }
     ]);
     expect(mutasiRecorded).toEqual([
-      { batchId: batchNear, negAmbil: -4 },
-      { batchId: batchFar, negAmbil: -3 }
+      { batchId: batchNear, qty: 4 },
+      { batchId: batchFar, qty: 3 }
     ]);
-    expect(res.kode_icd).toBe('D50.9');
-    expect(res.tagihan_id).toBe(tagihanId);
+    expect(billedQty).toBe(7);
+    expect(res.status_penyerahan).toBe('SUDAH_DISERAHKAN');
+  });
+
+  test('hanya menutup reservasi yang dipilih, bukan semua reservasi terbuka pasien', async () => {
+    const pasienId = randomUUID().toUpperCase();
+    const reservasiA = randomUUID().toUpperCase();
+    const layananId = randomUUID().toUpperCase();
+    const stafId = randomUUID().toUpperCase();
+    const reservasiUpdates: Array<{ text: string; params: Record<string, unknown> }> = [];
+    const openReservationScans: string[] = [];
+
+    jest.spyOn(db, 'transaction').mockImplementation(async <T>(fn: (tx: sql.Transaction) => Promise<T>): Promise<T> =>
+      fn({} as sql.Transaction)
+    );
+
+    jest.spyOn(db, 'queryInTx').mockImplementation(async (_tx, text, params = {}) => {
+      if (text.includes('FROM [Pasien]')) return { recordset: [{ pasien_id: pasienId }], rowsAffected: [1] } as never;
+      if (text.includes('FROM [Reservasi]') && text.includes('SELECT TOP 1')) {
+        if (text.includes("status IN ('MENUNGGU', 'DIPANGGIL')")) openReservationScans.push(text);
+        return { recordset: [{ reservasi_id: reservasiA, layanan_id: layananId }], rowsAffected: [1] } as never;
+      }
+      if (text.includes('FROM [Staf]')) return { recordset: [{ staf_id: stafId }], rowsAffected: [1] } as never;
+      if (text.includes('FROM [Unit_Pelayanan]')) return { recordset: [{ unit_id: randomUUID().toUpperCase() }], rowsAffected: [1] } as never;
+      if (text.includes('FROM [Penjamin]')) return { recordset: [{ penjamin_id: randomUUID().toUpperCase() }], rowsAffected: [1] } as never;
+      if (text.includes('FROM [Diagnosa]')) {
+        return {
+          recordset: [{ diagnosa_id: randomUUID().toUpperCase(), kode_icd: 'Z34.8', nama: 'Pengawasan Kehamilan Normal Rutin' }],
+          rowsAffected: [1]
+        } as never;
+      }
+      if (text.includes('FROM [Layanan_Medis]')) return { recordset: [{ layanan_id: layananId }], rowsAffected: [1] } as never;
+      if (text.includes('FROM [Kunjungan] k') && text.includes('NOT IN')) return { recordset: [], rowsAffected: [0] } as never;
+      if (text.includes('UPDATE [Reservasi]')) {
+        reservasiUpdates.push({ text, params });
+        return { recordset: [], rowsAffected: [1] } as never;
+      }
+      return { recordset: [], rowsAffected: [1] } as never;
+    });
+
+    const repo = new KlinisRepository();
+    await repo.simpanRme({
+      pasien_id: pasienId,
+      reservasi_id: reservasiA,
+      layanan_id: layananId,
+      keluhan: 'Kontrol kehamilan',
+      kode_icd10: 'Z34.8',
+      stafId
+    });
+
+    expect(reservasiUpdates).toHaveLength(1);
+    const firstUpdate = reservasiUpdates[0]!;
+    expect(firstUpdate.params.rsvId).toBe(reservasiA);
+    expect(firstUpdate.text).not.toContain('pasien_id');
+
+    reservasiUpdates.length = 0;
+    await repo.simpanRme({
+      pasien_id: pasienId,
+      layanan_id: layananId,
+      keluhan: 'Kontrol kehamilan tanpa reservasi',
+      kode_icd10: 'Z34.8',
+      stafId
+    });
+
+    expect(reservasiUpdates).toHaveLength(0);
+    expect(openReservationScans).toHaveLength(0);
   });
 });

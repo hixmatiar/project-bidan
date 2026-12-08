@@ -15,6 +15,12 @@ export const SUBJECT_OTP_EMAIL =
 export const SUBJECT_PENGINGAT_EMAIL =
   'Pengingat Jadwal Kunjungan - Praktek Mandiri Bidan Ria Indrasti J., S.Keb';
 
+export const SUBJECT_LAPORAN_MINGGUAN =
+  'Laporan Mingguan - Praktek Mandiri Bidan Ria Indrasti J., S.Keb';
+
+const formatAngkaId = (nilai: number): string =>
+  Math.round(Number(nilai) || 0).toLocaleString('id-ID');
+
 export interface OtpEmailParams {
   kodeOtp: string;
   urlSistem?: string;
@@ -27,6 +33,21 @@ export interface PengingatEmailParams {
   tanggalKunjungan: string;
   sesiPraktik: string;
   urlSistem?: string;
+}
+
+export interface LaporanMingguanHarianItem {
+  hari: string;
+  kunjungan: number;
+  pendapatan: number;
+}
+
+export interface LaporanMingguanEmailParams {
+  tglMulai: string;
+  tglSelesai: string;
+  totalKunjungan: number;
+  totalPendapatan: number;
+  rincianHarian: LaporanMingguanHarianItem[];
+  dashboardUrl?: string;
 }
 
 export const renderOtpEmailHtml = (params: OtpEmailParams): string => {
@@ -107,7 +128,7 @@ export const renderOtpEmailHtml = (params: OtpEmailParams): string => {
 
 export const renderPengingatEmailHtml = (params: PengingatEmailParams): string => {
   const namaPasien = escapeHtml(params.namaPasien || 'Pasien');
-  const nomorAntrean = escapeHtml(params.nomorAntrean || 'A-001');
+  const nomorAntrean = escapeHtml(params.nomorAntrean || 'A001');
   const namaLayanan = escapeHtml(params.namaLayanan || 'Pemeriksaan Kebidanan');
   const tanggalKunjungan = escapeHtml(params.tanggalKunjungan || '-');
   const sesiPraktik = escapeHtml(params.sesiPraktik || '08:00 - 12:00 WIB');
@@ -201,6 +222,121 @@ export const renderPengingatEmailHtml = (params: PengingatEmailParams): string =
       </td>
     </tr>
   </table>
+</body>
+</html>`;
+};
+
+export const renderLaporanMingguanEmailHtml = (params: LaporanMingguanEmailParams): string => {
+  const tglMulai = escapeHtml(params.tglMulai || '-');
+  const tglSelesai = escapeHtml(params.tglSelesai || '-');
+  const totalKunjungan = formatAngkaId(params.totalKunjungan);
+  const totalPendapatan = formatAngkaId(params.totalPendapatan);
+  const dashboardUrl = escapeHtml(params.dashboardUrl || 'http://localhost:5173/app/dashboard');
+
+  const rowsHtml = params.rincianHarian
+    .map((item, idx) => {
+      const bg = idx % 2 === 0 ? '#FDFCFF' : '#F9F7FE';
+      const hari = escapeHtml(item.hari);
+      const kunjungan = formatAngkaId(item.kunjungan);
+      const pendapatan = formatAngkaId(item.pendapatan);
+      return `                <tr>
+                  <td style="border-bottom:1px solid #F3F0FA;padding:9px 14px;background:${bg};">
+                    <table width="100%" cellpadding="0" cellspacing="0"><tr>
+                      <td style="color:#374151;font-size:13px;width:40%;">${hari}</td>
+                      <td style="color:#5B2D8E;font-size:13px;font-weight:600;text-align:center;width:25%;">${kunjungan}</td>
+                      <td style="color:#374151;font-size:13px;text-align:right;width:35%;">Rp ${pendapatan}</td>
+                    </tr></table>
+                  </td>
+                </tr>`;
+    })
+    .join('\n');
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Laporan Mingguan - Praktek Mandiri Bidan Ria Indrasti J., S.Keb</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F3F8;font-family:'Segoe UI',Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background-color:#F4F3F8;padding:32px 0;">
+  <tr><td align="center">
+    <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+
+      <!-- LOGO HEADER -->
+      <tr><td align="center" style="background-color:#ffffff;padding:28px 32px 20px 32px;border-radius:16px 16px 0 0;">
+        <img src="${LOGO_BIDAN_BASE64}" alt="Logo Praktek Mandiri Bidan" width="110" style="display:block;margin:0 auto;border:0;"/>
+        <p style="margin:12px 0 0 0;font-size:13px;color:#7B6FA0;letter-spacing:0.4px;font-weight:500;">Praktek Mandiri Bidan Ria Indrasti J., S.Keb</p>
+      </td></tr>
+
+      <!-- ACCENT LINE -->
+      <tr><td style="height:5px;background:linear-gradient(90deg,#5B2D8E 0%,#8B5CF6 50%,#F5C00A 100%);"></td></tr>
+
+      <!-- MAIN CARD -->
+      <tr><td style="background-color:#ffffff;padding:36px 40px 32px 40px;">
+
+        <!-- Badge -->
+        <table cellpadding="0" cellspacing="0" style="margin:0 auto 20px auto;"><tr>
+          <td style="background:linear-gradient(135deg,#5B2D8E,#8B5CF6);border-radius:24px;padding:6px 20px;">
+            <span style="color:#ffffff;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Laporan Mingguan</span>
+          </td>
+        </tr></table>
+
+        <h1 style="text-align:center;color:#2D1B4E;font-size:24px;font-weight:700;margin:0 0 6px 0;">Ringkasan Aktivitas Mingguan</h1>
+        <p style="text-align:center;color:#7B6FA0;font-size:14px;margin:0 0 28px 0;">Periode <strong>${tglMulai}</strong> sampai <strong>${tglSelesai}</strong></p>
+
+        <hr style="border:none;border-top:1px solid #EDE9F6;margin:0 0 28px 0;"/>
+
+        <!-- Rincian Harian -->
+        <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;">
+          <tr><td style="padding-bottom:14px;">
+            <span style="font-size:13px;font-weight:700;color:#2D1B4E;">&#128197;&nbsp; Rincian Per Hari</span>
+          </td></tr>
+          <tr><td style="background:#EDE9F6;border-radius:8px 8px 0 0;padding:9px 14px;">
+            <table width="100%" cellpadding="0" cellspacing="0"><tr>
+              <td style="color:#5B2D8E;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;width:40%;">Hari</td>
+              <td style="color:#5B2D8E;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;text-align:center;width:25%;">Kunjungan</td>
+              <td style="color:#5B2D8E;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;text-align:right;width:35%;">Pendapatan</td>
+            </tr></table>
+          </td></tr>
+
+${rowsHtml}
+
+          <!-- Total -->
+          <tr><td style="background:linear-gradient(90deg,#EDE9F6,#F3F0FA);border-radius:0 0 8px 8px;padding:10px 14px;">
+            <table width="100%" cellpadding="0" cellspacing="0"><tr>
+              <td style="color:#2D1B4E;font-size:13px;font-weight:700;width:40%;">Total</td>
+              <td style="color:#5B2D8E;font-size:14px;font-weight:800;text-align:center;width:25%;">${totalKunjungan}</td>
+              <td style="color:#2D1B4E;font-size:13px;font-weight:700;text-align:right;width:35%;">Rp ${totalPendapatan}</td>
+            </tr></table>
+          </td></tr>
+        </table>
+
+        <hr style="border:none;border-top:1px solid #EDE9F6;margin:28px 0 22px 0;"/>
+
+        <!-- CTA Button -->
+        <table cellpadding="0" cellspacing="0" style="margin:0 auto 20px auto;"><tr>
+          <td align="center" style="background:linear-gradient(135deg,#5B2D8E,#7C3AED);border-radius:10px;padding:13px 36px;">
+            <a href="${dashboardUrl}" style="color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;letter-spacing:0.3px;">
+              Lihat Dashboard Lengkap
+            </a>
+          </td>
+        </tr></table>
+
+      </td></tr>
+
+      <!-- BOTTOM ACCENT -->
+      <tr><td style="height:5px;background:linear-gradient(90deg,#F5C00A 0%,#8B5CF6 50%,#5B2D8E 100%);border-radius:0 0 16px 16px;"></td></tr>
+
+      <!-- FOOTER -->
+      <tr><td align="center" style="padding:24px 32px;">
+        <p style="color:#9CA3AF;font-size:12px;margin:0 0 4px 0;font-weight:600;">Praktek Mandiri Bidan Ria Indrasti J., S.Keb</p>
+        <p style="color:#B8B0CC;font-size:11px;margin:0 0 12px 0;">Sistem informasi klinik terintegrasi</p>
+      </td></tr>
+
+    </table>
+  </td></tr>
+</table>
 </body>
 </html>`;
 };

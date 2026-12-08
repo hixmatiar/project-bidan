@@ -3,10 +3,14 @@ import config from '../config/env';
 import db from '../db/pool';
 import { isMailerEnabled, sendMail, urlSistemPublik } from './mailer';
 import {
+  renderLaporanMingguanEmailHtml,
   renderOtpEmailHtml,
   renderPengingatEmailHtml,
+  SUBJECT_LAPORAN_MINGGUAN,
   SUBJECT_OTP_EMAIL,
-  SUBJECT_PENGINGAT_EMAIL
+  SUBJECT_PENGINGAT_EMAIL,
+  type LaporanMingguanEmailParams,
+  type LaporanMingguanHarianItem
 } from './emailTemplates';
 
 const TZ = 'Asia/Jakarta';
@@ -116,7 +120,7 @@ export const flushQueue = async (): Promise<void> => {
               n.pesan,
               pInfo.nama AS pasien_nama,
               CASE
-                WHEN r.nomor_antrean IS NOT NULL THEN 'A-' + RIGHT('000' + CAST(r.nomor_antrean AS VARCHAR(10)), 3)
+                WHEN r.nomor_antrean IS NOT NULL THEN 'A' + RIGHT('000' + CAST(r.nomor_antrean AS VARCHAR(10)), 3)
                 ELSE NULL
               END AS nomor_antrean,
               l.nama AS nama_layanan,
@@ -168,7 +172,7 @@ export const flushQueue = async (): Promise<void> => {
         const dateMatch = String(row.pesan ?? '').match(/(\d{2}-\d{2}-\d{4})/);
         html = renderPengingatEmailHtml({
           namaPasien: row.pasien_nama ?? 'Pasien',
-          nomorAntrean: row.nomor_antrean ?? 'A-001',
+          nomorAntrean: row.nomor_antrean ?? 'A001',
           namaLayanan: row.nama_layanan ?? defaultLayanan,
           tanggalKunjungan: row.tanggal_kunjungan ?? dateMatch?.[1] ?? new Date().toLocaleDateString('id-ID'),
           sesiPraktik: row.sesi_praktik ?? '08:00 - 12:00 WIB',
@@ -195,26 +199,147 @@ export const flushQueue = async (): Promise<void> => {
   }
 };
 
-const sendWeeklyRecap = async (): Promise<void> => {
+const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+const BULAN_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember'
+] as const;
+
+const formatHariIndonesia = (tanggalIso: string): string => {
+  const dt = new Date(`${tanggalIso}T00:00:00Z`);
+  return HARI_ID[dt.getUTCDay()] ?? tanggalIso;
+};
+
+const formatTanggalIndonesia = (tanggalIso: string): string => {
+  const [tahun, bulan, hari] = tanggalIso.split('-');
+  const idxBulan = Number(bulan) - 1;
+  const namaBulan = BULAN_ID[idxBulan] ?? bulan;
+  return `${hari} ${namaBulan} ${tahun}`;
+};
+
+export interface WeeklyRecapPayload {
+  subject: string;
+  text: string;
+  html: string;
+  data: LaporanMingguanEmailParams;
+}
+
+interface WeeklyRecapDbRow {
+  tanggal: string;
+  kunjungan: number;
+  pendapatan: number;
+}
+
+export const buildWeeklyRecapPayload = async (): Promise<WeeklyRecapPayload> => {
+  const rekap = await db.query<WeeklyRecapDbRow>(
+    `WITH HariSeri AS (
+       SELECT 0 AS idx UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
+       UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6
+     ),
+     Tanggal AS (
+       SELECT DATEADD(DAY, idx - 7, CAST(SYSDATETIME() AS DATE)) AS tanggal
+         FROM HariSeri
+     ),
+     KunjunganPerHari AS (
+       SELECT CAST(k.tgl_masuk AS DATE) AS tanggal, COUNT(*) AS kunjungan
+         FROM [Kunjungan] k
+         LEFT JOIN [Reservasi] r ON r.reservasi_id = k.reservasi_id
+        WHERE k.koreksi_dari_id IS NULL
+          AND k.status <> 'BATAL'
+          AND (r.reservasi_id IS NULL OR r.status NOT IN ('BATAL', 'DIBATALKAN'))
+          AND k.tgl_masuk >= DATEADD(DAY, -7, CAST(SYSDATETIME() AS DATE))
+          AND k.tgl_masuk < CAST(SYSDATETIME() AS DATE)
+        GROUP BY CAST(k.tgl_masuk AS DATE)
+     ),
+     PendapatanPerHari AS (
+       SELECT CAST(pb.waktu_bayar AS DATE) AS tanggal, ISNULL(SUM(pb.jumlah), 0) AS pendapatan
+         FROM [Pembayaran] pb
+        INNER JOIN [Tagihan] t ON t.tagihan_id = pb.tagihan_id
+        INNER JOIN [Kunjungan] k ON k.kunjungan_id = t.kunjungan_id
+         LEFT JOIN [Reservasi] r ON r.reservasi_id = k.reservasi_id
+        WHERE t.status = 'LUNAS'
+          AND k.status <> 'BATAL'
+          AND (r.reservasi_id IS NULL OR r.status NOT IN ('BATAL', 'DIBATALKAN'))
+          AND pb.waktu_bayar >= DATEADD(DAY, -7, CAST(SYSDATETIME() AS DATE))
+          AND pb.waktu_bayar < CAST(SYSDATETIME() AS DATE)
+        GROUP BY CAST(pb.waktu_bayar AS DATE)
+     )
+     SELECT CONVERT(VARCHAR(10), t.tanggal, 23) AS tanggal,
+            ISNULL(k.kunjungan, 0) AS kunjungan,
+            ISNULL(p.pendapatan, 0) AS pendapatan
+       FROM Tanggal t
+       LEFT JOIN KunjunganPerHari k ON k.tanggal = t.tanggal
+       LEFT JOIN PendapatanPerHari p ON p.tanggal = t.tanggal
+      ORDER BY t.tanggal ASC`,
+    {}
+  );
+
+  const rows = rekap.recordset;
+  const tglMulaiIso = rows[0]?.tanggal ?? '';
+  const tglSelesaiIso = rows[rows.length - 1]?.tanggal ?? '';
+
+  const rincianHarian: LaporanMingguanHarianItem[] = rows.map((row) => ({
+    hari: formatHariIndonesia(String(row.tanggal)),
+    kunjungan: Number(row.kunjungan ?? 0),
+    pendapatan: Number(row.pendapatan ?? 0)
+  }));
+
+  const totalKunjungan = rincianHarian.reduce((sum, item) => sum + item.kunjungan, 0);
+  const totalPendapatan = rincianHarian.reduce((sum, item) => sum + item.pendapatan, 0);
+  const tglMulai = tglMulaiIso ? formatTanggalIndonesia(tglMulaiIso) : '-';
+  const tglSelesai = tglSelesaiIso ? formatTanggalIndonesia(tglSelesaiIso) : '-';
+  const dashboardUrl = `${urlSistemPublik().replace(/\/$/, '')}/app/dashboard`;
+
+  const data: LaporanMingguanEmailParams = {
+    tglMulai,
+    tglSelesai,
+    totalKunjungan,
+    totalPendapatan,
+    rincianHarian,
+    dashboardUrl
+  };
+
+  const html = renderLaporanMingguanEmailHtml(data);
+  const textLines = [
+    `Laporan Mingguan - Praktek Mandiri Bidan Ria Indrasti J., S.Keb`,
+    `Periode: ${tglMulai} sampai ${tglSelesai}`,
+    '',
+    ...rincianHarian.map(
+      (item) =>
+        `- ${item.hari}: ${item.kunjungan} kunjungan | Rp ${Math.round(item.pendapatan).toLocaleString('id-ID')}`
+    ),
+    '',
+    `Total Kunjungan: ${totalKunjungan}`,
+    `Total Pendapatan: Rp ${Math.round(totalPendapatan).toLocaleString('id-ID')}`,
+    `Dashboard: ${dashboardUrl}`
+  ];
+
+  return {
+    subject: SUBJECT_LAPORAN_MINGGUAN,
+    text: textLines.join('\n'),
+    html,
+    data
+  };
+};
+
+export const sendWeeklyRecap = async (): Promise<void> => {
   const tujuan = config.SENDER_EMAIL ?? config.SMTP_USER;
   if (!isMailerEnabled() || !tujuan) {
     return;
   }
   try {
-    const rekap = await db.query<Record<string, unknown>>(
-      `SELECT COUNT(*) AS kunjungan,
-              (SELECT ISNULL(SUM(jumlah), 0) FROM [Pembayaran]
-                WHERE waktu_bayar >= DATEADD(DAY, -7, SYSDATETIME())) AS pendapatan
-         FROM [Kunjungan]
-        WHERE tgl_masuk >= DATEADD(DAY, -7, SYSDATETIME())`,
-      {}
-    );
-    const row = rekap.recordset[0] ?? {};
-    await sendMail(
-      tujuan,
-      'Rekap Mingguan',
-      `Kunjungan 7 hari: ${String(row['kunjungan'] ?? 0)}\nPendapatan 7 hari: ${String(row['pendapatan'] ?? 0)}`
-    );
+    const payload = await buildWeeklyRecapPayload();
+    await sendMail(tujuan, payload.subject, payload.text, payload.html);
   } catch (err) {
     console.error('[cron] gagal mengirim rekap mingguan:', err instanceof Error ? err.message : err);
   }

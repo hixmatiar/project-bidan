@@ -4,6 +4,7 @@ import { KeuanganService } from '../services/keuangan.service';
 import type {
   BayarBody,
   HargaBody,
+  HargaListInput,
   RefParams,
   RekapPendapatanInput,
   TagihanListInput
@@ -37,8 +38,9 @@ export const rekapPendapatan = asyncHandler(async (req, res) => {
   return respond.ok(res, await service.rekapPendapatan(body));
 });
 
-export const listHarga = asyncHandler(async (_req, res) => {
-  return respond.ok(res, await service.listHarga());
+export const listHarga = asyncHandler(async (req, res) => {
+  const body = (req.validated?.body ?? {}) as HargaListInput;
+  return respond.ok(res, await service.listHarga(body));
 });
 
 export const setHarga = asyncHandler(async (req, res) => {

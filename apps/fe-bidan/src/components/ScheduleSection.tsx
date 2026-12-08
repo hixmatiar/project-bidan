@@ -23,9 +23,11 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onOpenBooking,
             const terisi = kuotaMaks - sisa;
             const jMulai = s.jam_mulai ? String(s.jam_mulai).slice(0, 5) : (idx === 0 ? '08:00' : '16:00');
             const jSelesai = s.jam_selesai ? String(s.jam_selesai).slice(0, 5) : (idx === 0 ? '12:00' : '20:00');
+            const tglVal = s.tanggal ? String(s.tanggal).split('T')[0] : '';
             return {
               sesi_id: s.jadwal_id || s.sesi_id || `SESI-${idx}`,
               nama: `Sesi Praktik (${jMulai} - ${jSelesai} WIB)`,
+              tanggal: tglVal,
               jam_mulai: jMulai,
               jam_selesai: jSelesai,
               kuota_maks: kuotaMaks,
@@ -166,19 +168,29 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onOpenBooking,
                     <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-primary)', background: 'var(--color-primary-tint)', padding: '0.25rem 0.65rem', borderRadius: '9999px' }}>
                       Sesi Konsultasi Terjadwal
                     </span>
-                    <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--color-slate-900)', marginTop: '0.5rem' }}>
+                    <h3 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--color-slate-900)', marginTop: '0.85rem' }}>
                       {sesi.nama}
                     </h3>
+                    {/* {sesi.tanggal && (
+                      <div style={{ marginTop: '0.35rem', fontSize: '0.875rem', fontWeight: 600, color: 'var(--color-slate-600)' }}>
+                        {new Date(`${sesi.tanggal}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                      </div>
+                    )} */}
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-primary-dark)' }}>
-                      {sesi.jam_mulai} - {sesi.jam_selesai}
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--color-primary-dark)' }}>
+                      {/* {sesi.jam_mulai} - {sesi.jam_selesai} */}
+                      {sesi.tanggal && (
+                      <div style={{fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-slate-600)',maxWidth: '200px'}}>
+                        {new Date(`${sesi.tanggal}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long'})}
+                      </div>
+                    )}
                     </div>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--color-slate-500)' }}>Waktu Indonesia Barat (WIB)</span>
+                    {/* <span style={{ fontSize: '0.75rem', color: 'var(--color-slate-500)' }}>Waktu Indonesia Barat (WIB)</span> */}
                   </div>
                 </div>
 
-                <p style={{ fontSize: '0.875rem', color: 'var(--color-slate-600)', marginBottom: '1.5rem', lineHeight: '1.5' }}>
+                <p style={{ fontSize: '0.875rem', color: 'var(--color-slate-600)', marginBottom: '1.5rem', lineHeight: '1.5', maxWidth: '400px' }}>
                   {sesi.keterangan}
                 </p>
 

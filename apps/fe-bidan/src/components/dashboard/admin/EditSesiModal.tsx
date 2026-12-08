@@ -141,21 +141,7 @@ export const EditSesiModal: React.FC<EditSesiModalProps> = ({ sesi, open, onClos
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
               {editSesiStep === 'form' ? 'Edit Sesi Praktik' : 'Konfirmasi Perubahan Sesi'}
             </h3>
-            <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
-              {editSesiStep === 'form'
-                ? 'Ubah tanggal, jam, kuota, atau durasi sesi praktik.'
-                : 'Periksa kembali perubahan berikut sebelum disimpan.'}
-            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSavingEditSesi}
-            style={{ fontSize: '1.25rem', color: '#64748b', lineHeight: 1 }}
-            aria-label="Tutup modal edit sesi"
-          >
-            &times;
-          </button>
         </div>
 
         {editSesiStep === 'form' ? (

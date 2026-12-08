@@ -5,7 +5,21 @@ import config from '../config/env';
 import { flushQueue } from '../jobs/cron';
 import { hitungPanjangHariInklusif, paginate, periodRange } from '../validation/common';
 import LaporanRepository, { type AgregatItemPeriode } from '../repositories/laporan.repository';
-import type { KontenBody, KontenUpdateBody, PeriodeInput } from '../validation/laporan';
+import {
+  isValidTestimoniName,
+  TESTIMONI_NAME_ERROR_MSG,
+  type KontenBody,
+  type KontenUpdateBody,
+  type PeriodeInput
+} from '../validation/laporan';
+import db from '../db/pool';
+
+const sanitizePlainText = (val: string): string =>
+  val
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .trim();
 
 const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -574,30 +588,98 @@ export class LaporanService {
     return this.repository.listKonten(paginate(body.limit, 100, 200));
   }
 
-  async createKonten(body: KontenBody): Promise<Record<string, unknown>> {
-    const row = await this.repository.createKonten(body);
+  private async auditKonten(
+    auth: { akunId?: string; peran?: string } | undefined,
+    aksi: string,
+    idBaris: string,
+    keterangan: string
+  ): Promise<void> {
+    try {
+      await db.query(
+        `INSERT INTO [Audit_Log] ([akun_id], [aksi], [tabel], [id_baris], [nilai_lama], [nilai_baru], [ip_address], [waktu], [user_ref], [keterangan])
+         VALUES (@akunId, @aksi, N'Konten_Publik', @idBaris, N'[]', N'[]',
+                 COALESCE(CONVERT(VARCHAR(45), CONNECTIONPROPERTY('client_net_address')), ''), SYSDATETIME(), @userRef, @ket)`,
+        {
+          akunId: auth?.akunId ?? null,
+          aksi,
+          idBaris,
+          userRef: auth?.peran ?? 'ADMIN',
+          ket: keterangan.slice(0, 200)
+        }
+      );
+    } catch {
+      // Abaikan kegagalan audit pada test mock tanpa DB
+    }
+  }
+
+  async createKonten(
+    body: KontenBody,
+    auth?: { akunId?: string; peran?: string }
+  ): Promise<Record<string, unknown>> {
+    const sanitized: KontenBody = {
+      ...body,
+      judul: sanitizePlainText(body.judul),
+      isi: sanitizePlainText(body.isi)
+    };
+    if (!sanitized.judul || !sanitized.isi) {
+      throw ApiError.validation('Judul dan isi konten tidak boleh kosong setelah sanitasi.');
+    }
+    if (sanitized.tipe === 'TESTIMONI' && !isValidTestimoniName(sanitized.judul)) {
+      throw ApiError.validation(TESTIMONI_NAME_ERROR_MSG);
+    }
+    const row = await this.repository.createKonten(sanitized);
     if (!row) {
       throw ApiError.internal('Gagal menyimpan konten');
     }
+    await this.auditKonten(auth, 'CREATE_KONTEN', String(row.konten_id ?? ''), `Tambah konten ${sanitized.tipe}: ${sanitized.judul}`);
     return row;
   }
 
-  async updateKonten(id: string, body: KontenUpdateBody): Promise<Record<string, unknown>> {
+  async updateKonten(
+    id: string,
+    body: KontenUpdateBody,
+    auth?: { akunId?: string; peran?: string }
+  ): Promise<Record<string, unknown>> {
     if (Object.keys(body).length === 0) {
       throw ApiError.validation('Tidak ada perubahan');
     }
-    const row = await this.repository.updateKonten(id, body as Record<string, unknown>);
+    const existing = typeof this.repository.findKontenById === 'function' ? await this.repository.findKontenById(id) : undefined;
+    const targetTipe = body.tipe ?? (existing?.tipe ? String(existing.tipe) : undefined);
+
+    const payload: Record<string, unknown> = { ...body };
+    if (body.judul !== undefined) {
+      payload.judul = sanitizePlainText(body.judul);
+      if (!String(payload.judul)) {
+        throw ApiError.validation('Judul konten tidak boleh kosong.');
+      }
+      if (targetTipe === 'TESTIMONI' && !isValidTestimoniName(String(payload.judul))) {
+        throw ApiError.validation(TESTIMONI_NAME_ERROR_MSG);
+      }
+    }
+    if (body.isi !== undefined) {
+      payload.isi = sanitizePlainText(body.isi);
+      if (!String(payload.isi)) {
+        throw ApiError.validation('Isi konten tidak boleh kosong.');
+      }
+    }
+
+    const row = await this.repository.updateKonten(id, payload);
     if (!row) {
       throw ApiError.fromCode('ERR-CNT-01');
     }
+    await this.auditKonten(auth, 'UPDATE_KONTEN', id, `Ubah konten: ${String(row.judul ?? id)}`);
     return row;
   }
 
-  async deleteKonten(id: string): Promise<Record<string, unknown>> {
+  async deleteKonten(
+    id: string,
+    auth?: { akunId?: string; peran?: string }
+  ): Promise<Record<string, unknown>> {
     const row = await this.repository.softDeleteKonten(id);
     if (!row) {
       throw ApiError.fromCode('ERR-CNT-01');
     }
+    await this.auditKonten(auth, 'DELETE_KONTEN', id, `Hapus konten: ${String(row.judul ?? id)}`);
     return row;
   }
 

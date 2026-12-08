@@ -14,6 +14,23 @@ export const apiClient = axios.create({
   },
 });
 
+export const resolveMediaUrl = (value?: string | null): string => {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (/^(http:|https:|data:|blob:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const baseURL = apiClient.defaults.baseURL || 'http://localhost:3000/api/v1';
+    const origin = new URL(baseURL).origin;
+    const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    return `${origin}${cleanPath}`;
+  } catch {
+    return trimmed;
+  }
+};
+
 // Sinkronisasi token ke header default Authorization (Bearer)
 export const sinkronisasiHeaderAuth = (token: string | null): void => {
   if (token) {

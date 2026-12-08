@@ -1,1746 +1,1938 @@
 # TECHNICAL SPECIFICATION DOCUMENT (TSD)
 
-**Sistem Digitalisasi Praktik Mandiri Bidan & Rumah Sakit Terintegrasi**  
-*(Dual-Frontend Vercel + Unified Backend VPS — Opsi A & RBAC 5 Role Terpadu)*
+## Sistem Digitalisasi Praktik Mandiri Bidan
 
-**Versi 3.0 Final (Sinkron DDL Gabungan 97 Tabel, Newborn Care & Notifikasi Email) — November 2026**
+**Versi 1.0**
 
-| Atribut Dokumen | Keterangan |
-| :--- | :--- |
-| **Kelompok / Kelas** | Tanpa Ampun — Kelompok 01 — Sains Data B |
-| **Tim Penyusun** | 1. Muhammad Dzikri Reyfandy (Project Leader & UI/UX)<br>2. Muhammad Ghazy Hikmatiar (Frontend Developer — Web RS)<br>3. Muhammad Naufal Hafizh Fauzia Putra (Frontend Developer — Web Bidan)<br>4. Rasya Pradipta Effendi (Backend & Database Developer) |
-| **Pemilik Klinik / RS** | Ria Indrasti J., S.Keb. |
-| **Dosen Pengampu** | Bambang Widoyono, S.T., M.T.I. |
-| **Topologi Produksi** | Opsi A (Subdomain Terpisah): 2 SPA Frontend di Vercel (`bidan.[domain].id` & `rs.[domain].id`) + 1 Backend REST API (`api.[domain].id`) & SQL Server 2025 (97 tabel) di Server VPS |
-| **Model Hak Akses (RBAC)** | 5 Role Utama (6 Profil Efektif): `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (sub-role: `PERAWAT` & `RESEPSIONIS`), dan `PASIEN` |
+*mangesthi luhur ambangun nagara*
 
----
+**Disusun oleh:**
+Tanpa Ampun - Kelompok 01 - Sains Data B
+
+**Daftar anggota:**
+
+* Muhammad Dzikri Reyfandy
+
+* Muhamamd Ghazy Hikmatiar
+
+* Muhammad Naufal Hafizh Fauzia Putra
+
+* Rasya Pradipta Effendi
+
+**Dosen Pengampu:**
+Bambang Widoyono, S.T., M.T.I.
+
+**Tanggal:**
+02 November 2026
 
 ## Riwayat Revisi Dokumen
 
-| Versi | Tanggal | Disusun Oleh | Status | Deskripsi Perubahan |
-| :--- | :--- | :--- | :--- | :--- |
-| 1.0 | 02/11/2026 | Kelompok 01 | Baseline RSI | Versi awal TSD Praktik Mandiri Bidan (18 entitas, 51 endpoint), diturunkan dari FSD v1.0. |
-| 1.1 | 17/11/2026 | Kelompok 01 | Revisi | Kanal notifikasi dan OTP diganti dari WhatsApp gateway menjadi email transaksional (SMTP/API). |
-| 2.0 | 18/11/2026 | Kelompok 01 | Draft | Integrasi skema basis data Rumah Sakit (77 entitas Mini World) dan perluasan awal ke 95 endpoint. |
-| 2.1 | 18/11/2026 | Kelompok 01 | Final | Pembaruan menyeluruh: (1) Arsitektur Dual-Frontend Hybrid (2 SPA Vercel + 1 Backend VPS via Opsi A Subdomain Terpisah); (2) Penyederhanaan & penyelarasan RBAC menjadi tepat 5 Role (`SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` [`PERAWAT` & `RESEPSIONIS`], `PASIEN`) beserta alasan bisnis per endpoint; (3) Pemulihan 100% route alias TSD v1.0 (`/sesi/*`) & ekspansi ke 121 endpoint; (4) Kelengkapan Specification Card (3.3), Skema Referensi RS (4.2), dan `sp_pulang_rawat_inap`. |
-| 2.2 | 19/11/2026 | Kelompok 01 | Revisi | Audit kelengkapan layanan kebidanan: ANC, persalinan, dan KB sudah tercakup; layanan Baby Care / Newborn Care (asuhan bayi baru lahir, kunjungan neonatal KN1–KN3, pemantauan tumbuh kembang) ditambahkan: +5 endpoint (No. 112–116), +2 entitas (`asuhan_bbl`, `pemeriksaan_bayi`), +1 view, +2 audit trigger, perluasan pengingat H-1, dan seed katalog layanan KIA. Jumlah endpoint dikoreksi ke 126 sesuai tabel indeks (121 baris sebelumnya + 5). |
-| 3.0 | 19/11/2026 | Kelompok 01 | Final | Sinkronisasi penuh dengan DDL gabungan (95 tabel) dan DBML: Bagian 4 diganti kamus data lengkap 97 tabel; nama objek disesuaikan (`audit_log`, `paket_detail`, `mutasi_stok`); `item_inventaris` dan `riwayat_stok` dihapus karena stok terpusat di `stok_batch`; status tempat tidur mengikuti `CHECK (KOSONG, TERISI, PEMBERSIHAN)`; penambahan `email` pada `pasien` dan `staf`, akun portal pasien (`pasien_id`, `sub_peran`), `catatan_pulang`, dan skrip `04_ddl_ekstensi_bidan_v3.sql`; endpoint 112 dipindah ke `/bayi/{id}/asuhan-bbl`; jumlah endpoint 117 dikoreksi menjadi 121 (v2.1) dan 126 (saat ini); sorotan revisi dihapus. |
-
----
+| Versi | Tanggal | Disusun Oleh | Status | Deskripsi Perubahan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| 1.0 | 2/11/2026 | Tanpa Ampun - Kelompok 01 | Draft | Versi awal TSD, diturunkan dari FSD v1.0 | 
 
 ## Lembar Persetujuan
 
-| Peran | Nama | Tanggung Jawab | Tanggal |
-| :--- | :--- | :--- | :--- |
-| Project Leader & UI/UX | Muhammad Dzikri Reyfandy | TSD Bagian 0, 1, 2 & Desain RBAC 5 Role | 18/11/2026 |
-| Frontend Developer (FE RS) | Muhammad Ghazy Hikmatiar | TSD Bagian 2, 3, 4 & Deploy FE RS di Vercel | 18/11/2026 |
-| Frontend Developer (FE Bidan) | Muhammad Naufal Hafizh Fauzia Putra | TSD Bagian 2, 3, 5 & Deploy FE Bidan di Vercel | 18/11/2026 |
-| Backend & DB Developer | Rasya Pradipta Effendi | TSD Bagian 3–6, RBAC Middleware & Deploy VPS | 18/11/2026 |
-| Pemilik Klinik / RS | Ria Indrasti J., S.Keb. | Validasi Proses Bisnis & Pembagian Wewenang Role | 18/11/2026 |
-| Dosen Pengampu | Bambang Widoyono, S.T., M.T.I. | Persetujuan Teknis TSD & Skema DB | 18/11/2026 |
+| Peran | Nama | Tanggung Jawab Dokumen | Tanggal | 
+| ----- | ----- | ----- | ----- | 
+| Project Leader & UI/UX | Muhammad Dzikri Reyfandy |  | 2/11/2026 | 
+| Frontend Developer | Muhamamd Ghazy Hikmatiar |  | 2/11/2026 | 
+| Frontend Developer | Muhammad Naufal Hafizh Fauzia Putra |  | 2/11/2026 | 
+| Backend Developer | Rasya Pradipta Effendi |  | 2/11/2026 | 
+| Pemilik Klinik | Ria Indrasti J. S.keb |  | 2/11/2026 | 
+| Dosen | Bambang Widoyono S.T., M.I.T. |  | 2/11/2026 | 
 
----
+## TSD Bagian 1 System Architecture Specification
 
-## Ringkasan Perubahan & Pembaruan (What's New in TSD v2.1)
+### 1.1 Technology Stack
 
-> **Catatan Pembaruan Utama Dokumen TSD v2.1**  
-> Dokumen TSD v2.1 ini menyelaraskan dua kebutuhan akademik dan operasional sekaligus: mempertahankan antarmuka dan alur Praktik Mandiri Bidan sesuai FSD v1.0 (MK Rekayasa Sistem Informasi) serta mengimplementasikan penuh skema basis data Rumah Sakit (DDL gabungan 95 tabel) (MK Basis Data) di atas satu Backend API terpadu.  
-> Pembaruan utama pada versi ini meliputi: (1) Penyederhanaan matriks hak akses (RBAC) menjadi tepat 5 Role operasional sesuai kebutuhan bisnis nyata—`SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (dengan sub-role `PERAWAT` dan `RESEPSIONIS`), serta `PASIEN`—lengkap dengan alasan bisnis pada setiap endpoint; (2) Standar deployment produksi Opsi A (Subdomain Terpisah) dengan arsitektur Hybrid Vercel + Server VPS; dan (3) Ekspansi 121 endpoint REST API termasuk route alias TSD v1.0 (`/sesi/*`).
+| Layer | Teknologi | Versi & Keterangan | 
+| ----- | ----- | ----- | 
+| Frontend | Vite + React JS | React 18.3.x, Vite 5.4.x, react-router-dom 6.x, axios 1.x, recharts 2.x (SPA, build ke berkas statis) | 
+| Backend | Express JS | Node.js 22 LTS, Express 4.21.x; zod 3.x (validasi), jsonwebtoken 9.x, bcrypt 5.x, helmet 7.x, express-rate-limit 7.x | 
+| Database | SQL Server | SQL Server 2025; driver mssql 11.x (query terparametrisasi, stored procedure) | 
+| Web Server | IIS + reverse proxy | Windows Server 2022, IIS 10 + URL Rewrite/ARR; TLS 1.3 termination | 
+| Proses Backend | PM2 | PM2 5.4.x sebagai Windows service | 
+| Penjadwal | node-cron | node-cron 3.x (pengingat H-1 dan notifikasi inventaris mingguan), zona waktu Asia/Jakarta | 
+| Berkas Laporan | pdfkit, exceljs | pdfkit 0.15.x (PDF RME/laporan), exceljs 4.4.x (Excel) | 
+| Notifikasi | Layanan pesan pihak ketiga | REST API HTTPS (provider WhatsApp gateway dipilih tim; kredensial di `.env`) | 
+| Autentikasi | JWT | HS256, masa berlaku 30 menit (sliding lewat `/auth/refresh`), Bearer token | 
 
-### 0.1 Matriks Perbandingan Evolusi Sistem (v1.0 → v2.0 → v2.1)
+### 1.2 Deployment Architecture
 
-| Aspek Teknis | TSD v1.0 (Baseline RSI) | TSD v2.0 (Draft Gabungan) | TSD v2.1 (Final — Saat Ini) |
-| :--- | :--- | :--- | :--- |
-| **Model Role & RBAC** | 3 Role (Bidan, Admin, Pasien) | 8 Role terpisah (Bidan, Dokter, Perawat, Apoteker, Admin, Kasir, Laboran, Radiolog) | Tepat 5 Role Bisnis Terpadu: `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (sub-role `PERAWAT` & `RESEPSIONIS`), dan `PASIEN` — dipetakan rinci ke seluruh 121 endpoint |
-| **Cakupan Aplikasi Frontend** | 1 Aplikasi Web (Praktik Mandiri Bidan) | 1 Aplikasi Web Gabungan (Bidan + RS) | 2 Aplikasi Web SPA Terpisah (FE Bidan untuk MK RSI & FE RS untuk MK Basis Data) terhubung ke 1 Backend |
-| **Hosting & Topologi Deployment** | Single Server IIS 10 (Static + Reverse Proxy) | Single Server IIS 10 (Static + Reverse Proxy) | Hybrid Vercel + VPS (Opsi A Subdomain Terpisah): FE Bidan & FE RS di Vercel CDN; Backend & DB di Server VPS |
-| **Domain & Titik Akses** | 1 Domain tunggal klinik | 1 Domain tunggal RS-Klinik | 3 Subdomain terpisah: `bidan.[domain].id`, `rs.[domain].id`, dan `api.[domain].id` |
-| **Jumlah Entitas Database** | 18 Entitas (Praktik Bidan) | DDL gabungan 95 tabel | 97 tabel (DDL gabungan 95 + 2 ekstensi KIA) beserta kolom `sub_peran` dan `pasien_id` pada tabel `akun_pengguna` |
-| **Jumlah Endpoint REST API** | 51 Endpoint (`/sesi/*`, `/inventaris/*`, dll.) | 95 Endpoint (`/jadwal-praktik/*`, tanpa alias `/sesi/*`) | 121 Endpoint: 95 rute v2.0 + 4 route alias TSD v1.0 (`/sesi/*`) + 22 endpoint fitur RS & master referensi |
-| **Stored Procedures & Objek DB** | 6 Stored Procedures | 8 Stored Procedures | 9 Stored Procedures (penambahan `sp_pulang_rawat_inap` & dual-mode stok pada `sp_simpan_kunjungan`) |
+*(Deployment Diagram - Sistem Digitalisasi Praktik Mandiri Bidan: Cloud Server - Windows Server min. RAM 4 GB, storage 20 GB; Browser Pengguna berkomunikasi melalui HTTPS 443 TLS 1.3 ke IIS yang melayani static files build Vite React SPA dan reverse proxy HTTP 3000 ke Node.js + Express JS port 3000; Node.js berkomunikasi melalui TCP 1433 TDS ke Microsoft SQL Server 2025 port 1433 serta HTTPS 443 REST API ke Gateway Pesan Pihak Ketiga. Sumber: SRS 2.1.4-2.1.7 dan NFR-008)*
 
-### 0.2 Tujuh Pilar Perubahan Kunci pada TSD v2.1
+| Komponen | Teknologi | Port | Catatan | 
+| ----- | ----- | ----- | ----- | 
+| Reverse proxy / static host | IIS 10 (TLS 1.3, HSTS) | 443 | Melayani build React dan meneruskan `/api` ke Express | 
+| Backend API | Express 4.21 / Node.js 22 | 3000 (internal) | REST API JSON, pola Controller $\rightarrow$ Service $\rightarrow$ Repository | 
+| Database | SQL Server 2025 | 1433 (hanya jaringan privat) | Recovery model FULL; trigger audit aktif | 
+| Penjadwal | node-cron (dalam proses backend) |  | H-1 08:00 WIB; Senin 07:00 WIB | 
+| Gateway pesan | Pihak ketiga | 443 (outbound) | Dipanggil asinkron; kegagalan tidak memblokir transaksi | 
+| Server | Windows Server 2022 |  | Minimal 4 GB RAM, penyimpanan $\ge 20\text{ GB}$ (SRS 2.1.6) | 
 
-1. **Penyelarasan RBAC 5 Role & Penjelasan Bisnis per Endpoint:** Mengganti skema 8 role terfragmentasi di v2.0 menjadi tepat 5 role yang sesuai dengan struktur organisasi klinik/rumah sakit operasional: `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (dengan sub-role `PERAWAT` dan `RESEPSIONIS`), serta `PASIEN`. Pemisahan tugas (*Segregation of Duties*) diterapkan ketat: Resepsionis menangani front-office & kasir tanpa akses isi rekam medis; Perawat menangani asuhan klinis, triase, rawat inap, imunisasi, dan pengeluaran obat resep; Dokter memegang otoritas diagnosis, resep, operasi, dan pulang rawat inap; Admin Lokal mengelola operasional unit; Superadmin memegang kendali penuh lintas unit & pembuatan akun.
-2. **Arsitektur Deployment Hybrid Vercel + Server VPS (Opsi A — Subdomain Terpisah):** Kedua frontend (`apps/fe-bidan` dan `apps/fe-rs`) di-deploy terpisah pada Vercel menggunakan pengaturan Root Directory monorepo, sementara Backend Express (`:3000`) dan SQL Server 2025 (`:1433`) di-deploy di Server VPS di balik subdomain HTTPS `api.[domain].id`.
-3. **Pemulihan 100% Kompatibilitas Endpoint TSD v1.0 (`/sesi/*` & Adapter):** Backend menyertakan header deteksi klien (`X-Client-App: BIDAN | RS`) dan route alias `/api/v1/public/sesi/list`, `/api/v1/sesi/list`, `/api/v1/sesi`, serta `PATCH /api/v1/sesi/{id}` yang memetakan payload lama (`sesi_id`, `item_id`, `override_kuota`) ke tabel `jadwal_praktik` dengan filter default `unit_id = UNIT_BIDAN`.
-4. **Ekspansi Endpoint API dari 95 menjadi 121 Endpoint:** Menambahkan 22 endpoint baru untuk menutup seluruh kebutuhan operasi Rumah Sakit dan master referensi (DDL gabungan 95 tabel) (kepulangan rawat inap, pembuatan akun staf, tambah ambulans & aset, pelaporan & investigasi insiden, pemulasaran jenazah, serta 12 endpoint master referensi).
-5. **Kelengkapan Specification Card (Bagian 3.3) & Kamus Data (Bagian 4.3):** Melengkapi Specification Card yang sempat terlewat pada TSD v2.0 serta mendokumentasikan kamus data lengkap 97 tabel (kolom, tipe, constraint, dan relasi) pada Bagian 4.3.
-6. **Penambahan Stored Procedure `sp_pulang_rawat_inap` & Stok FEFO Terpadu:** Menambahkan stored procedure `sp_pulang_rawat_inap` untuk menutup episode rawat inap secara atomik, serta memperbarui `sp_simpan_kunjungan` agar memotong stok per batch (FEFO) pada `stok_batch` dan mencatat `mutasi_stok` untuk seluruh unit, termasuk Poli KIA/Bidan.
-7. **Pembaruan Konfigurasi Keamanan CORS & Environment Variables (`.env`):** Menambahkan variabel lingkungan produksi baru untuk integrasi Vercel dan VPS, yaitu `ALLOWED_ORIGINS` dan `DEFAULT_UNIT_BIDAN_ID`.
+### 1.3 Architectural Constraints
 
----
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| AC-01 | Frontend tidak boleh mengakses database secara langsung; seluruh akses melalui REST API | SRS 2.1.5 | 
+| AC-02 | Logika bisnis berada di Service layer, bukan di Controller atau Repository | Clean architecture | 
+| AC-03 | Seluruh respons API memakai envelope JSON `{ status, data, message, errors }` | Konsistensi | 
+| AC-04 | Seluruh endpoint selain `/public/*` dan `/auth/login`, `/auth/reset/*` wajib JWT Bearer | FR-045, NFR-008 | 
+| AC-05 | Kata sandi memakai bcrypt cost $\ge 12$; plaintext tidak pernah disimpan | NFR-006 | 
+| AC-06 | Seluruh komunikasi memakai HTTPS dengan TLS 1.3 | NFR-008 | 
+| AC-07 | Operasi multi-tabel (reservasi, kunjungan, pembayaran, restock, harga) dijalankan dalam stored procedure atomik | FSD Bagian 2 | 
+| AC-08 | Modul diorganisasi per fitur (`auth`, `pendaftaran`, `rme`, `keuangan`, `inventaris`, `harga`, `laporan`, `publik`, `notifikasi`, `audit`) | SRS 3.5 butir 4 | 
+| AC-09 | Struktur kode: `/src/routes`, `/src/controllers`, `/src/services`, `/src/repositories`, `/src/middleware`, `/src/jobs` | Code structure | 
 
-## TSD Bagian 1 — System Architecture Specification
-
-### 1.1 Arsitektur Dual-Frontend Hybrid (2 SPA Vercel + 1 Unified Backend VPS)
-
-Untuk memenuhi kebutuhan akademik dan operasional secara bersamaan—di mana mata kuliah Rekayasa Sistem Informasi (RSI) mewajibkan tampilan dan alur Praktik Mandiri Bidan sesuai FSD/TSD v1.0, sedangkan mata kuliah Basis Data mewajibkan implementasi penuh skema Rumah Sakit (DDL gabungan 95 tabel)—sistem menerapkan pola **Single Unified Backend + Dual SPA Frontend** berbasis Hybrid Cloud-VPS:
-
-- **Client A — Web Bidan di Vercel (MK RSI):** Aplikasi React SPA yang di-deploy pada Vercel (`https://bidan.[domain].id`). Mempertahankan seluruh antarmuka, terminologi (Sesi Praktik, Inventaris Bidan, Pemeriksaan KIA/ANC/KB/Imunisasi/Newborn Care), dan alur 19 fungsi FSD v1.0. Mengirim header `X-Client-App: BIDAN` secara otomatis melalui Axios interceptor.
-- **Client B — Web Rumah Sakit di Vercel (MK Basis Data):** Aplikasi React SPA lengkap yang di-deploy pada Vercel (`https://rs.[domain].id`) untuk manajemen Rumah Sakit terintegrasi (Poliklinik Multi-Unit, Rawat Inap & Bed Management, IGD & Triase, Kamar Operasi, Penunjang Lab/Radiologi, Farmasi Multi-Gudang FEFO, Ambulans, Aset, Klaim BPJS/Asuransi, dan Insiden Keselamatan). Mengirim header `X-Client-App: RS`.
-- **Unified Backend & Database di Server VPS:** Satu layanan Express.js yang di-deploy pada Server VPS (`https://api.[domain].id`) dan mengekspos 126 endpoint REST (`/api/v1/*`), termasuk route alias `/sesi/*` dari TSD v1.0 dan adapter payload sehingga baik `fe-bidan` maupun `fe-rs` beroperasi konsisten di atas satu database SQL Server 2025 tanpa duplikasi logika bisnis.
-
-### 1.2 Definisi Role & Keselarasan Kebutuhan Bisnis (RBAC 5 Role)
-
-Sistem membatasi hak akses hanya pada 5 Role utama (dengan 2 sub-role pada `STAFF`) agar sesuai dengan tata kelola klinik maupun rumah sakit serta prinsip pemisahan tugas (*Segregation of Duties*):
-
-| Role / Sub-Role | Kode JWT / DB | Pemangku Kepentingan | Tanggung Jawab & Batasan Kebutuhan Bisnis |
-| :--- | :--- | :--- | :--- |
-| **Superadmin** | `peran: 'SUPERADMIN'`<br>`sub_peran: NULL` | Pemilik Klinik / Direktur RS / Kepala IT Fasilitas | Otoritas tertinggi lintas seluruh unit (Bidan & RS). Berhak membentuk unit pelayanan baru, membuat akun pengguna & menetapkan role staf, mengaudit seluruh transaksi keuangan & `audit_log` lintas unit, serta bertindak sebagai pemegang kendali darurat (*override*) pada seluruh modul. |
-| **Admin Lokal** | `peran: 'ADMIN_LOKAL'`<br>`sub_peran: NULL` | Kepala Tata Usaha / Admin Operasional Unit | Mengelola operasional non-medis di tingkat unit/fasilitas: mengatur jadwal/sesi praktik & kuota, mengelola master data (layanan, ruangan, obat, pemasok, aset, ambulans), melakukan restock inventaris/batch obat, memperbarui tarif/harga (*append-only*), mengelola konten publik, memantau rekap keuangan, dan menginvestigasi insiden. Dilarang mengubah diagnosis/rekam medis klinis dan dilarang membuat akun Superadmin. |
-| **Dokter** | `peran: 'DOKTER'`<br>`sub_peran: NULL` | Dokter Umum, Dokter Spesialis, & Bidan Praktisi Klinis Utama | Pemegang otoritas klinis tertinggi: memeriksa pasien, membaca & mengisi Rekam Medis Elektronik (RME), menegakkan diagnosis ICD-10, menerbitkan resep obat, menangani kehamilan/ANC/persalinan/KB/bayi baru lahir (*newborn care*), menjadwalkan & memimpin tindakan kamar operasi, menerbitkan order penunjang lab/radiologi, menyetujui kepulangan (*discharge*) rawat inap, serta menindaklanjuti laporan insiden medis. |
-| **Staff — Perawat** | `peran: 'STAFF'`<br>`sub_peran: 'PERAWAT'` | Perawat Poli/IGD/Bangsal & Bidan Pelaksana | Menjalankan asuhan keperawatan/kebidanan dan penunjang klinis: melakukan triase IGD (P1–P5), skrining alergi/tanda vital & konfirmasi *red-flag*, mencatat pemeriksaan ANC/imunisasi/KB/asuhan bayi baru lahir & kunjungan neonatal sesuai delegasi, mengatur penempatan/mutasi tempat tidur rawat inap, mencatat CPPT/visite keperawatan, menyiapkan & mengeluarkan obat resep berdasarkan FEFO, menginput hasil lab/radiologi, serta mencatat pemulasaran jenazah. |
-| **Staff — Resepsionis** | `peran: 'STAFF'`<br>`sub_peran: 'RESEPSIONIS'` | Petugas Front-Office, Pendaftaran, & Kasir | Mengelola alur masuk-keluar pasien dan administrasi pembayaran: mendaftarkan pasien walk-in, menjadwalkan ulang atau membatalkan reservasi, memanggil antrean pendaftaran, memantau ketersediaan bed admisi, mencetak & menerima pembayaran tagihan (kasir), memverifikasi klaim BPJS/asuransi, serta mencatat penugasan ambulans. Dilarang keras mengakses rincian rekam medis/diagnosis pasien (kerahasiaan medis). |
-| **Pasien** | `peran: 'PASIEN'`<br>`sub_peran: NULL` | Pasien Klinik/RS & Pengunjung Portal Publik | Akses mandiri (*self-service*) pada portal publik maupun akun pasien: melihat profil klinik/RS, katalog layanan & tarif publik, memantau jadwal/sesi praktik & sisa kuota secara real-time, mengecek status kepesertaan pasien baru/lama, serta melakukan reservasi antrean secara online. |
-
-### 1.3 Technology Stack
-
-| Layer | Teknologi | Versi & Keterangan |
-| :--- | :--- | :--- |
-| **Frontend 1 (FE Bidan)** | Vite + React JS (Vercel) | React 18.3.x, Vite 5.4.x, `react-router-dom` 6.x, `axios` 1.x, `recharts` 2.x; di-deploy ke Vercel CDN (`bidan.[domain].id`) |
-| **Frontend 2 (FE RS)** | Vite + React JS (Vercel) | React 18.3.x, Vite 5.4.x, `react-router-dom` 6.x, `axios` 1.x, `recharts` 2.x; di-deploy ke Vercel CDN (`rs.[domain].id`) |
-| **Backend API** | Express JS (Server VPS) | Node.js 22 LTS, Express 4.21.x; `zod` 3.x, `jsonwebtoken` 9.x, `bcrypt` 5.x, `helmet` 7.x, `express-rate-limit` 7.x, `cors` 2.8.x |
-| **Database** | SQL Server 2025 (Server VPS) | 97 tabel (95 DDL gabungan + 2 ekstensi KIA); driver `mssql` 11.x; query terparametrisasi, 9 stored procedure atomik, 17 view, & 25 trigger audit |
-| **Reverse Proxy VPS** | IIS 10 + ARR / Nginx / Caddy | Terminasi SSL/TLS 1.3 untuk subdomain `api.[domain].id` dan meneruskan trafik HTTPS `:443` ke Express `:3000` |
-| **Proses Backend** | PM2 5.4.x | Manajer proses Node.js pada Server VPS (auto-restart, startup service, log rotation) |
-| **Penjadwal** | `node-cron` 3.x | H-1 08:00 WIB (reservasi, kontrol KB & kunjungan neonatal/tumbuh kembang bayi); Senin 07:00 WIB (stok obat, KIR ambulans, kalibrasi aset); zona `Asia/Jakarta` |
-| **Berkas Laporan** | `pdfkit` 0.15.x, `exceljs` 4.4.x | Ekspor PDF RME & laporan operasional/keuangan Excel (`.xlsx`) |
-| **Notifikasi** | Layanan Email SMTP/API | SMTP/TLS (port 587) atau API email transaksional. SELURUH notifikasi dan OTP via email — tanpa WhatsApp/SMS. |
-| **Autentikasi** | JWT + RBAC 5 Role + Client Context | HS256, exp 30 menit (sliding via `/auth/refresh`), Bearer token membawa `{ akun_id, peran, sub_peran, unit_id }` & header `X-Client-App` |
-
-### 1.4 Deployment Architecture Diagram & Struktur Monorepo
-
-```text
-[Browser Pengguna]
-  ├──► https://bidan.[domain].id ──► [Vercel Edge CDN: apps/fe-bidan] ──┐
-  └──► https://rs.[domain].id    ──► [Vercel Edge CDN: apps/fe-rs]    ──┼──► HTTPS + JWT (5 Role) + X-Client-App
-                                                                        ▼
-                                                 [Server VPS: https://api.[domain].id]
-                                                   └──► Reverse Proxy HTTPS (:443, TLS 1.3)
-                                                          └──► Express API (:3000 via PM2)
-                                                                 ├──► [SQL Server 2025 :1433 (Privat)]
-                                                                 ├──► [node-cron Jobs (H-1 & Mingguan)]
-                                                                 └──► [SMTP Email Server :587]
-```
-
-#### Struktur Direktori Monorepo Proyek
-
-```text
-sistem-kesehatan-terintegrasi/
-├── package.json                  # npm workspaces: ["apps/*"]
-├── ecosystem.config.cjs          # Konfigurasi PM2 produksi di Server VPS
-├── database/
-│   ├── 03_ddl_schema_gabungan.sql  # DDL gabungan 95 tabel (RSI + Mini World RS)
-│   ├── 04_ddl_ekstensi_bidan_v3.sql  # Ekstensi: akun pasien, sub_peran, email, catatan_pulang, 2 tabel newborn care (jadi 97 tabel)
-│   ├── 05_functions_views.sql    # 5 Scalar Functions + 18 Views
-│   ├── 06_stored_procedures.sql  # 9 Stored Procedures atomik (termasuk sp_pulang_rawat_inap)
-│   ├── 07_audit_triggers.sql     # 27 Audit Triggers + trg_audit_logs_immutable
-│   └── 08_seed_bidan_rs.sql      # Master Unit Bidan (UNIT_BIDAN), Unit RS, & Akun Demo 5 Role, & Katalog Layanan KIA (ANC, Persalinan, KB, Newborn Care)
-└── apps/
-    ├── backend/                  # Express.js Unified REST API -> Deploy ke Server VPS (:3000)
-    │   └── src/
-    │       ├── app.js            # Helmet, CORS (whitelist 2 domain Vercel), Rate Limiter, ClientContext
-    │       ├── middleware/       # auth.js, rbac.js (authorizeRoles), clientContext.js, sessionContext.js
-    │       ├── routes/v1/
-    │       │   ├── index.js      # Registrasi 126 endpoint v1 dengan guard RBAC 5 Role
-    │       │   ├── legacy-bidan.routes.js  # Adapter /sesi/* -> jadwal_praktik & payload mapping
-    │       │   └── ...           # auth, public, pendaftaran, rme, kia, rawat-inap, igd, operasi, dll.
-    │       ├── controllers/      # Validasi Zod & pemanggilan Service
-    │       ├── services/         # Logika bisnis & pemetaan kode hasil SP ke ERR-*
-    │       ├── repositories/     # Eksekusi mssql parameterized query & SP
-    │       └── jobs/             # cronReminderH1.js, cronInventoryWeekly.js, cronMaintenance.js, emailWorker.js
-    ├── fe-bidan/                 # Vite + React SPA -> Deploy ke Vercel Project 1 (bidan.[domain].id)
-    │   ├── vercel.json           # Aturan rewrite /* -> /index.html untuk React Router SPA
-    │   └── src/lib/api.js        # Axios client dengan header 'X-Client-App': 'BIDAN'
-    └── fe-rs/                    # Vite + React SPA -> Deploy ke Vercel Project 2 (rs.[domain].id)
-        ├── vercel.json           # Aturan rewrite /* -> /index.html untuk React Router SPA
-        └── src/lib/api.js        # Axios client dengan header 'X-Client-App': 'RS'
-```
-
----
-
-## TSD Bagian 2 — Environment & Panduan Deployment Opsi A (Vercel + Server VPS)
+## TSD Bagian 2 Technology Stack & Environment Specification
 
 ### 2.1 Environment Comparison (Dev / Staging / Production)
 
-| Spesifikasi | Development | Staging | Production (Opsi A: Vercel + VPS) |
-| :--- | :--- | :--- | :--- |
-| **Hardware / Hosting** | Laptop anggota tim (min 8 GB RAM) | Vercel Preview + VPS Staging | Frontend: Vercel Edge Network<br>Backend & DB: VPS 2 vCPU / 4 GB RAM / 50 GB SSD |
-| **OS Server** | Windows 10/11 | Windows Server 2022 / Linux | Windows Server 2022 (atau Ubuntu LTS) |
-| **Web Server / CDN** | Vite dev server (`:5173` FE Bidan, `:5174` FE RS) | Vercel Preview + Reverse Proxy | Frontend: Vercel CDN otomatis<br>Backend: IIS 10 + ARR / Nginx / Caddy |
-| **Backend** | Node.js 22 LTS (`npm run dev :3000`) | Node.js 22 LTS + PM2 | Node.js 22 LTS + PM2 (Windows Service / Systemd) |
-| **Database** | SQL Server 2025 (lokal/Docker) | SQL Server 2025 | SQL Server 2025 (97 tabel, port 1433 privat) |
-| **Notifikasi** | Simulasi (log konsol / Mailtrap) | Email SMTP sandbox | Email SMTP / API transaksional sungguhan |
-| **URL Akses** | `localhost:5173` (Bidan), `localhost:5174` (RS), `localhost:3000` (API) | Preview URL Vercel + `staging-api.[domain].id` | FE Bidan: `https://bidan.[domain].id`<br>FE RS: `https://rs.[domain].id`<br>Backend API: `https://api.[domain].id` |
-| **SSL / TLS** | HTTP lokal | TLS 1.3 otomatis | Vercel SSL otomatis (FE) + Let's Encrypt / Win-ACME (`api.[domain].id`) |
+| Spesifikasi | Development | Staging | Production | 
+| ----- | ----- | ----- | ----- | 
+| Hardware | Laptop anggota tim | Disamakan dengan Development | Server cloud 2 vCPU / 4 GB RAM / 50 GB SSD | 
+| OS | Windows 10/11 | Disamakan | Windows Server 2022 | 
+| Web Server | Vite dev server (5173) | Disamakan | IIS 10 + ARR | 
+| Backend | Node.js 22 LTS (`npm run dev`) | Disamakan | Node.js 22 LTS + PM2 | 
+| Database | SQL Server 2025 (lokal/Docker) | Disamakan | SQL Server 2025 | 
+| Notifikasi | Mode simulasi (log ke konsol) | Disamakan | Gateway pesan sungguhan | 
+| URL | `localhost:5173` / `localhost:3000` | Disamakan | `[domain praktik].id` | 
+| SSL | Tidak ada | Disamakan | Sertifikat TLS 1.3 (Let's Encrypt) | 
+| Tujuan | Coding & debug | UAT disamakan dengan Development | Sistem langsung / presentasi | 
 
-### 2.2 Panduan Teknis Deployment Produksi Opsi A (Vercel + Server VPS)
+### 2.2 Supporting Tools
 
-Opsi A memisahkan beban penyajian antarmuka statis ke jaringan CDN Vercel dan memusatkan komputasi API serta basis data SQL Server 2025 pada Server VPS melalui tiga subdomain terpisah:
+| Kategori | Tool | Kegunaan dalam Proyek | 
+| ----- | ----- | ----- | 
+| API Testing | Postman | Uji endpoint dan koleksi test | 
+| DB Management | SQL Server Management Studio / Azure Data Studio | Kelola SQL Server, jalankan skrip schema | 
+| Diagramming | draw.io, dbdiagram.io | Deployment diagram, ERD (dari `schema.dbml`) | 
+| API Docs | Swagger Editor (OpenAPI 3.0) | Dokumentasi endpoint TSD Bagian 3 | 
+| Version Control | Git + GitHub | Kolaborasi dan riwayat kode | 
+| CI | GitHub Actions | Menjalankan lint dan test saat push | 
+| Process Manager | PM2 | Menjalankan backend sebagai service | 
+| Backup | SQL Server Agent | Full backup harian dan log backup 30 menit | 
 
-#### Tahap 1 — Persiapan Kode Sebelum Deployment
+### 2.3 Environment Constraints
 
-- **1.1 Konfigurasi SPA Rewrite (`vercel.json`):** Karena `fe-bidan` dan `fe-rs` menggunakan `react-router-dom` (SPA), wajib ditambahkan file `vercel.json` di dalam masing-masing direktori aplikasi (`apps/fe-bidan/vercel.json` dan `apps/fe-rs/vercel.json`) agar refresh halaman pada sub-rute tidak menghasilkan error `404 NOT_FOUND` di Vercel:
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| EC-01 | Server produksi minimal 4 GB RAM dan 20 GB penyimpanan; memori maksimum SQL Server dibatasi 70-80% dari total RAM | SRS 2.1.6 | 
+| EC-02 | Backup: full backup $1\times$ sehari dan transaction log backup tiap 30 menit (recovery model FULL); memori tambahan 5-10% saat kompresi backup | SRS 2.1.7, NFR-005 | 
+| EC-03 | Rahasia (`JWT_SECRET`, kredensial DB, token gateway pesan) hanya di berkas `.env` / variabel lingkungan dan tidak masuk repositori | Security | 
+| EC-04 | Seluruh proses menggunakan zona waktu Asia/Jakarta (WIB); format tanggal DD/MM/YYYY dan mata uang Rupiah pada tampilan | SRS 3.5 butir 3 | 
+| EC-05 | Browser klien: Chrome, Firefox, Edge, atau Safari dua versi terakhir; dashboard internal minimal resolusi $1366 \times 768$ | SRS 2.1.4, NFR-012 | 
+| EC-06 | Perangkat klinik minimal RAM 4 GB; penggunaan memori aplikasi per sesi $\le 1\text{ GB}$ | SRS 2.1.6 | 
 
-```json
-{
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
-  ]
-}
+## TSD Bagian 3 API Architecture & Endpoint Hierarchy
+
+### 3.1 RESTful Standards
+
+* Base URL: `/api/v1/` (semua endpoint memakai prefix ini)
+
+* Endpoint pembacaan data tidak memakai GET: seluruh pembacaan memakai POST dengan parameter pada body JSON (sufiks `/list` untuk koleksi dan `/detail` untuk satu data); PATCH untuk ubah sebagian, PUT untuk ganti harga, DELETE untuk soft delete
+
+* Resource berbentuk plural noun: `/pasien`, `/reservasi`, `/inventaris`
+
+* Envelope respons: `{ status, data, message, errors }`; daftar menyertakan meta `{ current_page, per_page, total, last_page }`
+
+* Seluruh protected route memerlukan header `Authorization: Bearer <token>`
+
+* Format tanggal pada payload: ISO-8601 (`YYYY-MM-DD` / `YYYY-MM-DDTHH:mm:ss`)
+
+### 3.2 Endpoint Index
+
+| No | Method | Auth | URL | Fungsi / Referensi FSD | 
+| ----- | ----- | ----- | ----- | ----- | 
+| 1 | POST | Public | `/api/v1/auth/login` | FSD-2.1 | 
+| 2 | POST | JWT (Bidan/Admin) | `/api/v1/auth/logout` | FSD-2.2 | 
+| 3 | POST | JWT (Bidan/Admin) | `/api/v1/auth/refresh` | FSD-2.2 | 
+| 4 | POST | Public | `/api/v1/auth/reset/request` | FSD-2.3 | 
+| 5 | POST | Public | `/api/v1/auth/reset/verify` | FSD-2.3 | 
+| 6 | POST | Public | `/api/v1/public/konten/list` | FSD-2.4 | 
+| 7 | POST | Public | `/api/v1/public/layanan/list` | FSD-2.4, FSD-2.5 | 
+| 8 | POST | Public | `/api/v1/public/sesi/list` | FSD-2.5 | 
+| 9 | POST | Public | `/api/v1/public/pasien/cek` | FSD-2.5 | 
+| 10 | POST | Public | `/api/v1/public/reservasi` | FSD-2.5 | 
+| 11 | POST | JWT Admin, Bidan | `/api/v1/pasien/identitas/list` | FSD-2.6 | 
+| 12 | POST | JWT Admin | `/api/v1/pasien/walk-in` | FSD-2.6 | 
+| 13 | POST | JWT Admin, Bidan | `/api/v1/reservasi/list` | FSD-2.7 | 
+| 14 | PATCH | JWT Admin | `/api/v1/reservasi/{id}/jadwal` | FSD-2.7 | 
+| 15 | PATCH | JWT Admin | `/api/v1/reservasi/{id}/batal` | FSD-2.7 | 
+| 16 | POST | JWT Admin | `/api/v1/sesi/list` | FSD-2.7 | 
+| 17 | POST | JWT Admin | `/api/v1/sesi` | FSD-2.7 | 
+| 18 | PATCH | JWT Admin | `/api/v1/sesi/{id}` | FSD-2.7 | 
+| 19 | PATCH | JWT Bidan | `/api/v1/reservasi/{id}/status` | FSD-2.9 | 
+| 20 | POST | JWT Bidan | `/api/v1/pasien/list` | FSD-2.8 | 
+| 21 | POST | JWT Bidan | `/api/v1/pasien/{id}/rme/detail` | FSD-2.8, FSD-2.10 | 
+| 22 | POST | JWT Bidan | `/api/v1/pasien/{id}/alergi` | FSD-2.10 | 
+| 23 | PATCH | JWT Bidan | `/api/v1/alergi/{id}` | FSD-2.10 | 
+| 24 | POST | JWT Bidan | `/api/v1/pasien/{id}/red-flag/konfirmasi` | FSD-2.10 | 
+| 25 | POST | JWT Bidan | `/api/v1/pasien/{id}/kunjungan` | FSD-2.9, FSD-2.10 | 
+| 26 | PATCH | JWT Bidan | `/api/v1/kunjungan/{id}/catatan` | FSD-2.9 | 
+| 27 | POST | JWT Bidan | `/api/v1/pasien/{id}/rme/export` | FSD-2.11 | 
+| 28 | POST | JWT Admin | `/api/v1/kunjungan/{id}/tagihan/detail` | FSD-2.12 | 
+| 29 | POST | JWT Admin | `/api/v1/tagihan/{id}/pembayaran` | FSD-2.12 | 
+| 30 | POST | JWT Admin | `/api/v1/tagihan/list` | FSD-2.12 | 
+| 31 | POST | JWT Admin, Bidan | `/api/v1/keuangan/rekap/list` | FSD-2.13 | 
+| 32 | POST | JWT Admin, Bidan | `/api/v1/inventaris/list` | FSD-2.14 | 
+| 33 | POST | JWT Admin | `/api/v1/inventaris` | FSD-2.14 | 
+| 34 | PATCH | JWT Admin | `/api/v1/inventaris/{id}` | FSD-2.14 | 
+| 35 | POST | JWT Admin | `/api/v1/inventaris/{id}/restock` | FSD-2.14 | 
+| 36 | POST | JWT Admin, Bidan | `/api/v1/inventaris/{id}/riwayat/list` | FSD-2.14 | 
+| 37 | POST | JWT Admin, Bidan | `/api/v1/harga/list` | FSD-2.15 | 
+| 38 | PUT | JWT Admin | `/api/v1/harga/{ref_tipe}/{ref_id}` | FSD-2.15 | 
+| 39 | POST | JWT Admin, Bidan | `/api/v1/harga/{ref_tipe}/{ref_id}/riwayat/list` | FSD-2.15 | 
+| 40 | POST | JWT Bidan | `/api/v1/laporan/ringkasan/list` | FSD-2.16 | 
+| 41 | POST | JWT Bidan | `/api/v1/laporan/tren-layanan/list` | FSD-2.16 | 
+| 42 | POST | JWT Bidan | `/api/v1/laporan/jam-tersibuk/list` | FSD-2.16 | 
+| 43 | POST | JWT Bidan | `/api/v1/laporan/perbandingan/list` | FSD-2.16 | 
+| 44 | POST | JWT Bidan | `/api/v1/laporan/export` | FSD-2.16 | 
+| 45 | POST | JWT Admin | `/api/v1/konten/list` | FSD-2.17 | 
+| 46 | POST | JWT Admin | `/api/v1/konten` | FSD-2.17 | 
+| 47 | PATCH | JWT Admin | `/api/v1/konten/{id}` | FSD-2.17 | 
+| 48 | DELETE | JWT Admin | `/api/v1/konten/{id}` | FSD-2.17 | 
+| 49 | POST | JWT Admin | `/api/v1/notifikasi/log/list` | FSD-2.18 | 
+| 50 | POST | JWT Admin | `/api/v1/notifikasi/{id}/kirim-ulang` | FSD-2.18 | 
+| 51 | POST | JWT Bidan | `/api/v1/audit-logs/list` | FSD-2.19 | 
+
+### 3.3 Endpoint Specification Card
+
+#### a. `POST /api/v1/auth/login`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/auth/login` | 
+| Authentication | Public | 
+| Request | `{ username: string(required, max 50), password: string(required, min 8) }` | 
+| Response Sukses | `200 { status:"success", data: { token, expires_in:1800, user: { id, nama, role }}}` | 
+| Response Error | 401 ERR-AUTH-02; 403 ERR-LOCK-01; 422 ERR-VAL-01; 503 ERR-SYS-01 | 
+| DB Tables (CRUD) | `users` (R,U) \| `audit_logs` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_users` | 
+| Referensi FSD | FSD-2.1 | 
+| Referensi Error | ERR-AUTH-02, ERR-LOCK-01, ERR-VAL-01, ERR-SYS-01 | 
+
+#### b. `POST /api/v1/auth/logout`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/auth/logout` | 
+| Authentication | JWT (Bidan/Admin) | 
+| Request | (header `Authorization: Bearer <token>`) | 
+| Response Sukses | `200 { status:"success", message: "Logout berhasil" }` | 
+| Response Error | 401 ERR-AUTH-01; 401 ERR-AUTH-04 | 
+| DB Tables (CRUD) | `audit_logs` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.2 | 
+| Referensi Error | ERR-AUTH-01, ERR-AUTH-04 | 
+
+#### c. `POST /api/v1/auth/refresh`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/auth/refresh` | 
+| Authentication | JWT (Bidan/Admin) | 
+| Request | (header `Authorization: Bearer <token>`) | 
+| Response Sukses | `200 { status:"success", data: { token, expires_in:1800} }` | 
+| Response Error | 401 ERR-AUTH-04; 401 ERR-AUTH-01 | 
+| DB Tables (CRUD) | `users` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.2 | 
+| Referensi Error | ERR-AUTH-04, ERR-AUTH-01 | 
+
+#### d. `POST /api/v1/auth/reset/request`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/auth/reset/request` | 
+| Authentication | Public | 
+| Request | `{ username: string(required), no_telepon: string(required) }` | 
+| Response Sukses | `202 { status:"success", message: "Jika data sesuai, kode telah dikirim" }` | 
+| Response Error | 422 ERR-VAL-02; 429 ERR-AUTH-05; 502 ERR-NTF-01 | 
+| DB Tables (CRUD) | `users` (R) \| `otp_reset` (C) \| `log_notifikasi` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.3 | 
+| Referensi Error | ERR-VAL-02, ERR-AUTH-05, ERR-NTF-01 | 
+
+#### e. `POST /api/v1/auth/reset/verify`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/auth/reset/verify` | 
+| Authentication | Public | 
+| Request | `{ username, kode_otp: string(6 digit), password_baru: string(min 8, >= 1 huruf besar, >= 1 angka) }` | 
+| Response Sukses | `200 { status:"success", message:"Kata sandi diperbarui" }` | 
+| Response Error | 422 ERR-AUTH-05; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `users` (R,U) \| `otp_reset` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_users` | 
+| Referensi FSD | FSD-2.3 | 
+| Referensi Error | ERR-AUTH-05, ERR-VAL-01 | 
+
+#### f. `POST /api/v1/public/konten/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/public/konten/list` | 
+| Authentication | Public | 
+| Request | Body: `tipe` (opsional) | 
+| Response Sukses | `200 { status:"success", data:[{ tipe, judul, isi, media_url, urutan }] }` | 
+| Response Error | 429 ERR-SYS-03; 503 ERR-SYS-01 | 
+| DB Tables (CRUD) | `konten_publik` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.4 | 
+| Referensi Error | ERR-SYS-03, ERR-SYS-01 | 
+
+#### g. `POST /api/v1/public/layanan/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/public/layanan/list` | 
+| Authentication | Public | 
+| Request | — | 
+| Response Sukses | `200 { status:"success", data: [{ layanan_id, nama, kategori, deskripsi }]}` | 
+| Response Error | 429 ERR-SYS-03; 503 ERR-SYS-01 | 
+| DB Tables (CRUD) | `layanan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.4, FSD-2.5 | 
+| Referensi Error | ERR-SYS-03, ERR-SYS-01 | 
+
+#### h. `POST /api/v1/public/sesi/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/public/sesi/list` | 
+| Authentication | Public | 
+| Request | Body: `tanggal`(date, required), `layanan_id`(guid) | 
+| Response Sukses | `200 { status:"success", data: [{ sesi_id, jam_mulai, jam_selesai, sisa_kuota }] }` | 
+| Response Error | 422 ERR-VAL-01; 429 ERR-SYS-03 | 
+| DB Tables (CRUD) | `sesi_praktik` (R) \| `reservasi` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.5 | 
+| Referensi Error | ERR-VAL-01, ERR-SYS-03 | 
+
+#### i. `POST /api/v1/public/pasien/cek`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/public/pasien/cek` | 
+| Authentication | Public | 
+| Request | Body: `nik`(16 digit) ATAU `no_telepon` | 
+| Response Sukses | `200 { status:"success", data: { status:"BARU|LAMA", nama_tersamar }}` | 
+| Response Error | 422 ERR-VAL-02; 422 ERR-VAL-03; 429 ERR-SYS-03 | 
+| DB Tables (CRUD) | `pasien` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.5 | 
+| Referensi Error | ERR-VAL-02, ERR-VAL-03, ERR-SYS-03 | 
+
+#### j. `POST /api/v1/public/reservasi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/public/reservasi` | 
+| Authentication | Public | 
+| Request | `{ nik, no_telepon, nama, tgl_lahir, alamat, layanan_id, sesi_id }` | 
+| Response Sukses | `201 { status:"success", data: { reservasi_id, nomor_antrean, estimasi_jam }}` | 
+| Response Error | 409 ERR-RSV-01; 409 ERR-RSV-02; 409 ERR-RSV-04; 422 ERR-VAL-01/02/03; 503 ERR-SYS-01 | 
+| DB Tables (CRUD) | `pasien` (C,R) \| `reservasi` (C,R) \| `sesi_praktik` (R) \| `layanan` (R) \| `log_notifikasi` (C) | 
+| SP/Function / View / Trigger | SP: `sp_buat_reservasi`<br>Function: `fn_hitung_estimasi_jam`<br>View: —<br>Trigger: `trg_audit_pasien`, `trg_audit_reservasi` | 
+| Referensi FSD | FSD-2.5 | 
+| Referensi Error | ERR-RSV-01, ERR-RSV-02, ERR-RSV-04, ERR-VAL-01, ERR-SYS-01 | 
+
+#### k. `POST /api/v1/pasien/identitas/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/identitas/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `q`(string, min 3) hanya data identitas, tanpa data medis | 
+| Response Sukses | `200 { status:"success", data: [{ pasien_id, nik, nama, no_telepon }] }` | 
+| Response Error | 422 ERR-VAL-01; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `pasien` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.6 | 
+| Referensi Error | ERR-VAL-01, ERR-AUTH-03 | 
+
+#### l. `POST /api/v1/pasien/walk-in`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/walk-in` | 
+| Authentication | JWT Admin | 
+| Request | `{ nama, nik, tgl_lahir?, alamat?, no_telepon, layanan_id, override_kuota?: bool, alasan?: string }` | 
+| Response Sukses | `201 { status:"success", data: { pasien_id, nomor_antrean, estimasi_jam }}` | 
+| Response Error | 409 ERR-RSV-02; 409 ERR-RSV-01; 422 ERR-VAL-01/02/03 | 
+| DB Tables (CRUD) | `pasien` (C,R) \| `reservasi` (C) \| `sesi_praktik` (R) \| `layanan` (R) | 
+| SP/Function / View / Trigger | SP: `sp_buat_reservasi`<br>Function: `fn_hitung_estimasi_jam`<br>View: —<br>Trigger: `trg_audit_pasien`, `trg_audit_reservasi` | 
+| Referensi FSD | FSD-2.6 | 
+| Referensi Error | ERR-RSV-02, ERR-RSV-01, ERR-VAL-01 | 
+
+#### m. `POST /api/v1/reservasi/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/reservasi/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `tanggal`(date), `status`, `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` (`v_antrean_harian`) | 
+| Response Error | 403 ERR-AUTH-03; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `reservasi` (R) \| `pasien` (R) \| `layanan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_antrean_harian`<br>Trigger: — | 
+| Referensi FSD | FSD-2.7 | 
+| Referensi Error | ERR-AUTH-03, ERR-VAL-01 | 
+
+#### n. `PATCH /api/v1/reservasi/{id}/jadwal`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/reservasi/{id}/jadwal` | 
+| Authentication | JWT Admin | 
+| Request | `{ sesi_id_baru: guid }` | 
+| Response Sukses | `200 { status:"success", data: { nomor_antrean, estimasi_jam } }` | 
+| Response Error | 409 ERR-RSV-01; 409 ERR-RSV-03 | 
+| DB Tables (CRUD) | `reservasi` (R,U) \| `sesi_praktik` (R) \| `log_notifikasi` (C) | 
+| SP/Function / View / Trigger | SP: `sp_reschedule_reservasi`<br>Function: `fn_hitung_estimasi_jam`<br>View: —<br>Trigger: `trg_audit_reservasi` | 
+| Referensi FSD | FSD-2.7 | 
+| Referensi Error | ERR-RSV-01, ERR-RSV-03 | 
+
+#### o. `PATCH /api/v1/reservasi/{id}/batal`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/reservasi/{id}/batal` | 
+| Authentication | JWT Admin | 
+| Request | `{ alasan: string(required, max 255) }` | 
+| Response Sukses | `200 { status:"success", message: "Reservasi dibatalkan" }` | 
+| Response Error | 409 ERR-RSV-03; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `reservasi` (R,U) \| `log_notifikasi` (C) | 
+| SP/Function / View / Trigger | SP: `sp_reschedule_reservasi`<br>Function: `fn_hitung_estimasi_jam`<br>View: —<br>Trigger: `trg_audit_reservasi` | 
+| Referensi FSD | FSD-2.7 | 
+| Referensi Error | ERR-RSV-03, ERR-VAL-01 | 
+
+#### p. `POST /api/v1/sesi/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/sesi/list` | 
+| Authentication | JWT Admin | 
+| Request | Body: `dari`, `sampai` | 
+| Response Sukses | `200 data[]` sesi beserta kuota dan jumlah reservasi aktif | 
+| Response Error | 403 ERR-AUTH-03; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `sesi_praktik` (R) \| `reservasi` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.7 | 
+| Referensi Error | ERR-AUTH-03, ERR-VAL-01 | 
+
+#### q. `POST /api/v1/sesi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/sesi` | 
+| Authentication | JWT Admin | 
+| Request | `{ tanggal, jam_mulai, jam_selesai, kuota_maks(>0), durasi_per_pasien(>0) }` | 
+| Response Sukses | `201 { status:"success", data: { sesi_id } }` | 
+| Response Error | 422 ERR-VAL-01; 409 ERR-RSV-05 | 
+| DB Tables (CRUD) | `sesi_praktik` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_sesi_praktik` | 
+| Referensi FSD | FSD-2.7 | 
+| Referensi Error | ERR-VAL-01, ERR-RSV-05 | 
+
+#### r. `PATCH /api/v1/sesi/{id}`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/sesi/{id}` | 
+| Authentication | JWT Admin | 
+| Request | `{ kuota_maks?, jam_mulai?, jam_selesai?, is_active? }` | 
+| Response Sukses | `200 { status:"success", data: { sesi_id } }` | 
+| Response Error | 422 ERR-RSV-05; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `sesi_praktik` (R,U) \| `reservasi` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_sesi_praktik` | 
+| Referensi FSD | FSD-2.7 | 
+| Referensi Error | ERR-RSV-05, ERR-VAL-01 | 
+
+#### s. `PATCH /api/v1/reservasi/{id}/status`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/reservasi/{id}/status` | 
+| Authentication | JWT Bidan | 
+| Request | `{ status: "DIPANGGIL" }` | 
+| Response Sukses | `200 { status:"success", data: { status } }` | 
+| Response Error | 409 ERR-RSV-03; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `reservasi` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_reservasi` | 
+| Referensi FSD | FSD-2.9 | 
+| Referensi Error | ERR-RSV-03, ERR-AUTH-03 | 
+
+#### t. `POST /api/v1/pasien/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/list` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `q`(min 3), `tgl_lahir`, `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` | 
+| Response Error | 422 ERR-VAL-01; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `pasien` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.8 | 
+| Referensi Error | ERR-VAL-01, ERR-AUTH-03 | 
+
+#### u. `POST /api/v1/pasien/{id}/rme/detail`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/{id}/rme/detail` | 
+| Authentication | JWT Bidan | 
+| Request | — | 
+| Response Sukses | `200 { status:"success", data: { profil, red_flag:[...], riwayat:[...]}}` | 
+| Response Error | 404 ERR-RME-04; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `pasien` (R) \| `kunjungan` (R) \| `alergi_kondisi` (R) \| `audit_logs` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.8, FSD-2.10 | 
+| Referensi Error | ERR-RME-04, ERR-AUTH-03 | 
+
+#### v. `POST /api/v1/pasien/{id}/alergi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/{id}/alergi` | 
+| Authentication | JWT Bidan | 
+| Request | `{ kategori: enum, nama: string(required, max 100), item_id?: guid, keterangan?: string }` | 
+| Response Sukses | `201 { status:"success", data: { alergi_id } }` | 
+| Response Error | 422 ERR-VAL-01; 404 ERR-RME-04 | 
+| DB Tables (CRUD) | `alergi_kondisi` (C) \| `pasien` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_alergi_kondisi` | 
+| Referensi FSD | FSD-2.10 | 
+| Referensi Error | ERR-VAL-01, ERR-RME-04 | 
+
+#### w. `PATCH /api/v1/alergi/{id}`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/alergi/{id}` | 
+| Authentication | JWT Bidan | 
+| Request | `{ nama?, keterangan?, is_active? }` | 
+| Response Sukses | `200 { status:"success", data: { alergi_id } }` | 
+| Response Error | 422 ERR-VAL-01; 404 ERR-RME-04 | 
+| DB Tables (CRUD) | `alergi_kondisi` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_alergi_kondisi` | 
+| Referensi FSD | FSD-2.10 | 
+| Referensi Error | ERR-VAL-01, ERR-RME-04 | 
+
+#### x. `POST /api/v1/pasien/{id}/red-flag/konfirmasi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/{id}/red-flag/konfirmasi` | 
+| Authentication | JWT Bidan | 
+| Request | — | 
+| Response Sukses | `200 { status:"success", message: "Konfirmasi tercatat" }` | 
+| Response Error | 404 ERR-RME-04; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `alergi_kondisi` (R) \| `audit_logs` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.10 | 
+| Referensi Error | ERR-RME-04, ERR-AUTH-03 | 
+
+#### y. `POST /api/v1/pasien/{id}/kunjungan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/{id}/kunjungan` | 
+| Authentication | JWT Bidan | 
+| Request | `{ reservasi_id?, layanan_id, keluhan, pemeriksaan_fisik?, diagnosis, tindakan?, resep:[{ item_id, jumlah, aturan_pakai }], koreksi_dari_id?, override_alergi?: { alasan } }` | 
+| Response Sukses | `201 { status:"success", data: { kunjungan_id, tagihan_id, total_tagihan }}` | 
+| Response Error | 409 ERR-RME-01; 409 ERR-RME-02; 422 ERR-INV-01; 422 ERR-VAL-01; 403 ERR-RME-03; 503 ERR-SYS-01 | 
+| DB Tables (CRUD) | `kunjungan` (C) \| `resep_item` (C) \| `item_inventaris` (R,U) \| `riwayat_stok` (C) \| `tagihan` (C) \| `tagihan_rincian` (C) \| `reservasi` (U) \| `alergi_kondisi` (R) \| `riwayat_harga` (R) \| `layanan` (R) | 
+| SP/Function / View / Trigger | SP: `sp_simpan_kunjungan`<br>Function: `fn_cek_alergi`, `fn_harga_berlaku`<br>View: —<br>Trigger: `trg_audit_kunjungan`, `trg_audit_resep_item`, `trg_audit_item_inventaris`, `trg_audit_riwayat_stok`, `trg_audit_tagihan`, `trg_audit_tagihan_rincian`, `trg_audit_reservasi` | 
+| Referensi FSD | FSD-2.9, FSD-2.10 | 
+| Referensi Error | ERR-RME-01, ERR-RME-02, ERR-INV-01, ERR-VAL-01, ERR-RME-03, ERR-SYS-01 | 
+
+#### z. `PATCH /api/v1/kunjungan/{id}/catatan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/kunjungan/{id}/catatan` | 
+| Authentication | JWT Bidan | 
+| Request | `{ catatan_bebas: string(required) }` hanya kolom `catatan_bebas` yang dapat diubah | 
+| Response Sukses | `200 { status:"success", data: { kunjungan_id } }` | 
+| Response Error | 403 ERR-RME-03; 404 ERR-RME-04; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `kunjungan` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_kunjungan` | 
+| Referensi FSD | FSD-2.9 | 
+| Referensi Error | ERR-RME-03, ERR-RME-04, ERR-VAL-01 | 
+
+#### aa. `POST /api/v1/pasien/{id}/rme/export`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/pasien/{id}/rme/export` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `dari`(date), `sampai`(date) | 
+| Response Sukses | `200 application/pdf (attachment)` | 
+| Response Error | 404 ERR-RME-04; 500 ERR-SYS-02; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `pasien` (R) \| `kunjungan` (R) \| `alergi_kondisi` (R) \| `audit_logs` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.11 | 
+| Referensi Error | ERR-RME-04, ERR-SYS-02, ERR-AUTH-03 | 
+
+#### bb. `POST /api/v1/kunjungan/{id}/tagihan/detail`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/kunjungan/{id}/tagihan/detail` | 
+| Authentication | JWT Admin | 
+| Request | — | 
+| Response Sukses | `200 { status:"success", data: { tagihan_id, rincian: [...], total, dibayar, sisa, status } }` | 
+| Response Error | 404 ERR-FIN-02; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `tagihan` (R) \| `tagihan_rincian` (R) \| `pembayaran` (R) \| `kunjungan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.12 | 
+| Referensi Error | ERR-FIN-02, ERR-AUTH-03 | 
+
+#### cc. `POST /api/v1/tagihan/{id}/pembayaran`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/tagihan/{id}/pembayaran` | 
+| Authentication | JWT Admin | 
+| Request | `{ jumlah: decimal(required, >0), jalur: enum MANDIRI|BPJS|ASURANSI }` | 
+| Response Sukses | `200 { status:"success", data: { status, sisa } }` | 
+| Response Error | 422 ERR-FIN-01; 404 ERR-FIN-02; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `tagihan` (R,U) \| `pembayaran` (C) | 
+| SP/Function / View / Trigger | SP: `sp_catat_pembayaran`<br>Function: —<br>View: —<br>Trigger: `trg_audit_tagihan`, `trg_audit_pembayaran` | 
+| Referensi FSD | FSD-2.12 | 
+| Referensi Error | ERR-FIN-01, ERR-FIN-02, ERR-VAL-01 | 
+
+#### dd. `POST /api/v1/tagihan/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/tagihan/list` | 
+| Authentication | JWT Admin | 
+| Request | Body: `status=BELUM_LUNAS`, `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` (`v_tagihan_belum_lunas`) | 
+| Response Error | 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `tagihan` (R) \| `kunjungan` (R) \| `pasien` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_tagihan_belum_lunas`<br>Trigger: — | 
+| Referensi FSD | FSD-2.12 | 
+| Referensi Error | ERR-AUTH-03 | 
+
+#### ee. `POST /api/v1/keuangan/rekap/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/keuangan/rekap/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `jenis`(HARIAN\|BULANAN), `dari`(date), `sampai`(date) | 
+| Response Sukses | `200 { status:"success", data: { total, per_jalur:[...], per_hari:[...] }}` | 
+| Response Error | 422 ERR-VAL-01; 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `pembayaran` (R) \| `tagihan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_rekap_pendapatan`<br>Trigger: — | 
+| Referensi FSD | FSD-2.13 | 
+| Referensi Error | ERR-VAL-01, ERR-AUTH-03 | 
+
+#### ff. `POST /api/v1/inventaris/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/inventaris/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `status`, `kategori`, `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` (status via `fn_status_stok`) | 
+| Response Error | 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `item_inventaris` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: `fn_status_stok`<br>View: `v_inventaris_status`<br>Trigger: — | 
+| Referensi FSD | FSD-2.14 | 
+| Referensi Error | ERR-AUTH-03 | 
+
+#### gg. `POST /api/v1/inventaris`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/inventaris` | 
+| Authentication | JWT Admin | 
+| Request | `{ nama, kategori, satuan, stok, stok_minimum, tgl_kedaluwarsa?, harga_jual? }` | 
+| Response Sukses | `201 { status:"success", data: { item_id } }` | 
+| Response Error | 409 ERR-INV-03; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `item_inventaris` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_item_inventaris` | 
+| Referensi FSD | FSD-2.14 | 
+| Referensi Error | ERR-INV-03, ERR-VAL-01 | 
+
+#### hh. `PATCH /api/v1/inventaris/{id}`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/inventaris/{id}` | 
+| Authentication | JWT Admin | 
+| Request | `{ stok_minimum?, tgl_kedaluwarsa?, is_active?, nama? }` | 
+| Response Sukses | `200 { status:"success", data: { item_id } }` | 
+| Response Error | 404 ERR-INV-02; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `item_inventaris` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_item_inventaris` | 
+| Referensi FSD | FSD-2.14 | 
+| Referensi Error | ERR-INV-02, ERR-VAL-01 | 
+
+#### ii. `POST /api/v1/inventaris/{id}/restock`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/inventaris/{id}/restock` | 
+| Authentication | JWT Admin | 
+| Request | `{ jumlah: decimal(>0), tanggal, harga_beli?: decimal, tgl_kedaluwarsa?: date }` | 
+| Response Sukses | `200 { status:"success", data: { stok_baru } }` | 
+| Response Error | 404 ERR-INV-02; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `item_inventaris` (R,U) \| `riwayat_stok` (C) | 
+| SP/Function / View / Trigger | SP: `sp_restock_item`<br>Function: —<br>View: —<br>Trigger: `trg_audit_item_inventaris`, `trg_audit_riwayat_stok` | 
+| Referensi FSD | FSD-2.14 | 
+| Referensi Error | ERR-INV-02, ERR-VAL-01 | 
+
+#### jj. `POST /api/v1/inventaris/{id}/riwayat/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/inventaris/{id}/riwayat/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` | 
+| Response Error | 404 ERR-INV-02 | 
+| DB Tables (CRUD) | `riwayat_stok` (R) \| `item_inventaris` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.14 | 
+| Referensi Error | ERR-INV-02 | 
+
+#### kk. `POST /api/v1/harga/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/harga/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `ref_tipe`, `q`, `page`, `per_page` | 
+| Response Sukses | `200 data[]` harga berlaku per item/layanan + meta | 
+| Response Error | 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `riwayat_harga` (R) \| `item_inventaris` (R) \| `layanan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: `fn_harga_berlaku`<br>View: `v_harga_berlaku`<br>Trigger: — | 
+| Referensi FSD | FSD-2.15 | 
+| Referensi Error | ERR-AUTH-03 | 
+
+#### ll. `PUT /api/v1/harga/{ref_tipe}/{ref_id}`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PUT | 
+| URL | `/api/v1/harga/{ref_tipe}/{ref_id}` | 
+| Authentication | JWT Admin | 
+| Request | `{ harga: decimal(>0), berlaku_dari: date, alasan: string(required, max 255) }` | 
+| Response Sukses | `200 { status:"success", data: { harga_id } }` | 
+| Response Error | 422 ERR-PRC-01; 422 ERR-VAL-01; 404 ERR-INV-02 | 
+| DB Tables (CRUD) | `riwayat_harga` (C,R,U) \| `item_inventaris` (R) \| `layanan` (R) | 
+| SP/Function / View / Trigger | SP: `sp_ubah_harga`<br>Function: —<br>View: —<br>Trigger: `trg_audit_riwayat_harga` | 
+| Referensi FSD | FSD-2.15 | 
+| Referensi Error | ERR-PRC-01, ERR-VAL-01, ERR-INV-02 | 
+
+#### mm. `POST /api/v1/harga/{ref_tipe}/{ref_id}/riwayat/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/harga/{ref_tipe}/{ref_id}/riwayat/list` | 
+| Authentication | JWT Admin, Bidan | 
+| Request | Body: `page`, `per_page` | 
+| Response Sukses | `200 data[]` harga lama/baru, tanggal, alasan, pengubah + meta | 
+| Response Error | 404 ERR-INV-02 | 
+| DB Tables (CRUD) | `riwayat_harga` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.15 | 
+| Referensi Error | ERR-INV-02 | 
+
+#### nn. `POST /api/v1/laporan/ringkasan/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/laporan/ringkasan/list` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `dari`, `sampai` | 
+| Response Sukses | `200 { status:"success", data: { kunjungan, pendapatan } }` | 
+| Response Error | 422 ERR-VAL-01; 404 ERR-RPT-01 | 
+| DB Tables (CRUD) | `kunjungan` (R) \| `pembayaran` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_rekap_kunjungan_harian`<br>Trigger: — | 
+| Referensi FSD | FSD-2.16 | 
+| Referensi Error | ERR-VAL-01, ERR-RPT-01 | 
+
+#### oo. `POST /api/v1/laporan/tren-layanan/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/laporan/tren-layanan/list` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `dari`, `sampai` | 
+| Response Sukses | `200 { status:"success", data: [{ layanan, diagnosis, jumlah }] }` | 
+| Response Error | 422 ERR-VAL-01; 404 ERR-RPT-01 | 
+| DB Tables (CRUD) | `kunjungan` (R) \| `layanan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_tren_layanan`<br>Trigger: — | 
+| Referensi FSD | FSD-2.16 | 
+| Referensi Error | ERR-VAL-01, ERR-RPT-01 | 
+
+#### pp. `POST /api/v1/laporan/jam-tersibuk/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/laporan/jam-tersibuk/list` | 
+| Authentication | JWT Bidan | 
+| Request | (30 hari terakhir) | 
+| Response Sukses | `200 { status:"success", data: [{ jam, jumlah }] }` | 
+| Response Error | 404 ERR-RPT-01 | 
+| DB Tables (CRUD) | `reservasi` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_jam_tersibuk`<br>Trigger: — | 
+| Referensi FSD | FSD-2.16 | 
+| Referensi Error | ERR-RPT-01 | 
+
+#### qq. `POST /api/v1/laporan/perbandingan/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/laporan/perbandingan/list` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `dari`, `sampai`, `pembanding_dari`, `pembanding_sampai` | 
+| Response Sukses | `200 { status:"success", data: { selisih, efek_volume, efek_harga, per_item:[...]}}` | 
+| Response Error | 422 ERR-VAL-01; 404 ERR-RPT-01 | 
+| DB Tables (CRUD) | `tagihan_rincian` (R) \| `riwayat_harga` (R) \| `kunjungan` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_penjualan_item_periode`<br>Trigger: — | 
+| Referensi FSD | FSD-2.16 | 
+| Referensi Error | ERR-VAL-01, ERR-RPT-01 | 
+
+#### rr. `POST /api/v1/laporan/export`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/laporan/export` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `format`(PDF\|EXCEL), `dari`, `sampai` | 
+| Response Sukses | `200 berkas PDF/XLSX (attachment)` | 
+| Response Error | 422 ERR-VAL-01; 500 ERR-SYS-02 | 
+| DB Tables (CRUD) | `kunjungan` (R) \| `pembayaran` (R) \| `audit_logs` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_rekap_kunjungan_harian`<br>Trigger: — | 
+| Referensi FSD | FSD-2.16 | 
+| Referensi Error | ERR-VAL-01, ERR-SYS-02 | 
+
+#### ss. `POST /api/v1/konten/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/konten/list` | 
+| Authentication | JWT Admin | 
+| Request | Body: `tipe` | 
+| Response Sukses | `200 data[]` konten (termasuk draf) | 
+| Response Error | 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `konten_publik` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.17 | 
+| Referensi Error | ERR-AUTH-03 | 
+
+#### tt. `POST /api/v1/konten`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/konten` | 
+| Authentication | JWT Admin | 
+| Request | `multipart/form-data { tipe, judul, isi?, gambar?: file(jpg|png|webp, <= 2 MB), is_published }` | 
+| Response Sukses | `201 { status:"success", data: { konten_id } }` | 
+| Response Error | 422 ERR-VAL-01; 422 ERR-VAL-04 | 
+| DB Tables (CRUD) | `konten_publik` (C) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_konten_publik` | 
+| Referensi FSD | FSD-2.17 | 
+| Referensi Error | ERR-VAL-01, ERR-VAL-04 | 
+
+#### uu. `PATCH /api/v1/konten/{id}`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | PATCH | 
+| URL | `/api/v1/konten/{id}` | 
+| Authentication | JWT Admin | 
+| Request | `{ judul?, isi?, urutan?, is_published? }` | 
+| Response Sukses | `200 { status:"success", data: { konten_id } }` | 
+| Response Error | 404 ERR-CNT-01; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `konten_publik` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_konten_publik` | 
+| Referensi FSD | FSD-2.17 | 
+| Referensi Error | ERR-CNT-01, ERR-VAL-01 | 
+
+#### vv. `DELETE /api/v1/konten/{id}`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | DELETE | 
+| URL | `/api/v1/konten/{id}` | 
+| Authentication | JWT Admin | 
+| Request | — | 
+| Response Sukses | `200 { status:"success", message:"Konten dinonaktifkan" }` (soft delete) | 
+| Response Error | 404 ERR-CNT-01 | 
+| DB Tables (CRUD) | `konten_publik` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: `trg_audit_konten_publik` | 
+| Referensi FSD | FSD-2.17 | 
+| Referensi Error | ERR-CNT-01 | 
+
+#### ww. `POST /api/v1/notifikasi/log/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/notifikasi/log/list` | 
+| Authentication | JWT Admin | 
+| Request | Body: `status`, `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` | 
+| Response Error | 403 ERR-AUTH-03 | 
+| DB Tables (CRUD) | `log_notifikasi` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.18 | 
+| Referensi Error | ERR-AUTH-03 | 
+
+#### xx. `POST /api/v1/notifikasi/{id}/kirim-ulang`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/notifikasi/{id}/kirim-ulang` | 
+| Authentication | JWT Admin | 
+| Request | — | 
+| Response Sukses | `202 { status:"success", message: "Pengiriman ulang diantrekan" }` | 
+| Response Error | 404 ERR-CNT-01; 502 ERR-NTF-01 | 
+| DB Tables (CRUD) | `log_notifikasi` (R,U) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: —<br>Trigger: — | 
+| Referensi FSD | FSD-2.18 | 
+| Referensi Error | ERR-CNT-01, ERR-NTF-01 | 
+
+#### yy. `POST /api/v1/audit-logs/list`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Method | POST | 
+| URL | `/api/v1/audit-logs/list` | 
+| Authentication | JWT Bidan | 
+| Request | Body: `user_id`, `aksi`, `entitas`, `dari`, `sampai`, `page`, `per_page` | 
+| Response Sukses | `200 data[] + meta` (`v_audit_log_detail`) | 
+| Response Error | 403 ERR-AUTH-03; 422 ERR-VAL-01 | 
+| DB Tables (CRUD) | `audit_logs` (R) \| `users` (R) | 
+| SP/Function / View / Trigger | SP: —<br>Function: —<br>View: `v_audit_log_detail`<br>Trigger: — | 
+| Referensi FSD | FSD-2.19 | 
+| Referensi Error | ERR-AUTH-03, ERR-VAL-01 | 
+
+### 3.4 Appendix API $\rightarrow$ DB Impact Mapping
+
+| No | API Endpoint | Tables (CRUD) | Stored Proc | Views | Functions | 
+| ----- | ----- | ----- | ----- | ----- | ----- | 
+| 1 | `POST /auth/login` | `users`(R,U); `audit_logs`(C) |  |  |  | 
+| 2 | `POST /auth/logout` | `audit_logs`(C) |  |  |  | 
+| 3 | `POST /auth/refresh` | `users`(R) |  |  |  | 
+| 4 | `POST /auth/reset/request` | `users`(R); `otp_reset`(C); `log_notifikasi`(C) |  |  |  | 
+| 5 | `POST /auth/reset/verify` | `users`(R,U); `otp_reset`(R,U) |  |  |  | 
+| 6 | `POST /public/konten/list` | `konten_publik`(R) |  |  |  | 
+| 7 | `POST /public/layanan/list` | `layanan`(R) |  |  |  | 
+| 8 | `POST /public/sesi/list` | `sesi_praktik`(R); `reservasi`(R) |  | `v_sesi_sisa_kuota` |  | 
+| 9 | `POST /public/pasien/cek` | `pasien`(R) |  |  |  | 
+| 10 | `POST /public/reservasi` | `pasien`(C,R); `reservasi`(C,R); `sesi_praktik`(R); `layanan`(R); `log_notifikasi`(C) | `sp_buat_reservasi` |  | `fn_hitung_estimasi_jam` | 
+| 11 | `POST /pasien/identitas/list` | `pasien`(R) |  |  |  | 
+| 12 | `POST /pasien/walk-in` | `pasien`(C,R); `reservasi`(C); `sesi_praktik`(R); `layanan`(R) | `sp_buat_reservasi` |  | `fn_hitung_estimasi_jam` | 
+| 13 | `POST /reservasi/list` | `reservasi`(R); `pasien`(R); `layanan`(R) |  | `v_antrean_harian` |  | 
+| 14 | `PATCH /reservasi/{id}/jadwal` | `reservasi`(R,U); `sesi_praktik`(R); `log_notifikasi`(C) | `sp_reschedule_reservasi` |  | `fn_hitung_estimasi_jam` | 
+| 15 | `PATCH /reservasi/{id}/batal` | `reservasi`(R,U); `log_notifikasi`(C) | `sp_reschedule_reservasi` |  | `fn_hitung_estimasi_jam` | 
+| 16 | `POST /sesi/list` | `sesi_praktik`(R); `reservasi`(R) |  | `v_sesi_sisa_kuota` |  | 
+| 17 | `POST /sesi` | `sesi_praktik`(C) |  |  |  | 
+| 18 | `PATCH /sesi/{id}` | `sesi_praktik`(R,U); `reservasi`(R) |  |  |  | 
+| 19 | `PATCH /reservasi/{id}/status` | `reservasi`(R,U) |  |  |  | 
+| 20 | `POST /pasien/list` | `pasien`(R) |  |  |  | 
+| 21 | `POST /pasien/{id}/rme/detail` | `pasien`(R); `kunjungan`(R); `alergi_kondisi`(R); `audit_logs`(C) |  | `v_profil_rme` |  | 
+| 22 | `POST /pasien/{id}/alergi` | `alergi_kondisi`(C); `pasien`(R) |  |  |  | 
+| 23 | `PATCH /alergi/{id}` | `alergi_kondisi`(R,U) |  |  |  | 
+| 24 | `POST /pasien/{id}/red-flag/konfirmasi` | `alergi_kondisi`(R); `audit_logs`(C) |  |  |  | 
+| 25 | `POST /pasien/{id}/kunjungan` | `kunjungan`(C); `resep_item`(C); `item_inventaris`(R,U); `riwayat_stok`(C); `tagihan`(C); `tagihan_rincian`(C); `reservasi`(U); `alergi_kondisi`(R); `riwayat_harga`(R); `layanan`(R) | `sp_simpan_kunjungan` |  | `fn_cek_alergi`, `fn_harga_berlaku` | 
+| 26 | `PATCH /kunjungan/{id}/catatan` | `kunjungan`(R,U) |  |  |  | 
+| 27 | `POST /pasien/{id}/rme/export` | `pasien`(R); `kunjungan`(R); `alergi_kondisi`(R); `audit_logs`(C) |  |  |  | 
+| 28 | `POST /kunjungan/{id}/tagihan/detail` | `tagihan`(R); `tagihan_rincian`(R); `pembayaran`(R); `kunjungan`(R) |  | `v_tagihan_detail` |  | 
+| 29 | `POST /tagihan/{id}/pembayaran` | `tagihan`(R,U); `pembayaran`(C) | `sp_catat_pembayaran` |  |  | 
+| 30 | `POST /tagihan/list` | `tagihan`(R); `kunjungan`(R); `pasien`(R) |  | `v_tagihan_belum_lunas` |  | 
+| 31 | `POST /keuangan/rekap/list` | `pembayaran`(R); `tagihan`(R) |  | `v_rekap_pendapatan` |  | 
+| 32 | `POST /inventaris/list` | `item_inventaris`(R) |  | `v_inventaris_status` | `fn_status_stok` | 
+| 33 | `POST /inventaris` | `item_inventaris`(C) |  |  |  | 
+| 34 | `PATCH /inventaris/{id}` | `item_inventaris`(R,U) |  |  |  | 
+| 35 | `POST /inventaris/{id}/restock` | `item_inventaris`(R,U); `riwayat_stok`(C) | `sp_restock_item` |  |  | 
+| 36 | `POST /inventaris/{id}/riwayat/list` | `riwayat_stok`(R); `item_inventaris`(R) |  | `v_riwayat_stok_item` |  | 
+| 37 | `POST /harga/list` | `riwayat_harga`(R); `item_inventaris`(R); `layanan`(R) |  | `v_harga_berlaku` | `fn_harga_berlaku` | 
+| 38 | `PUT /harga/{ref_tipe}/{ref_id}` | `riwayat_harga`(C,R,U); `item_inventaris`(R); `layanan`(R) | `sp_ubah_harga` |  |  | 
+| 39 | `POST /harga/{ref_tipe}/{ref_id}/riwayat/list` | `riwayat_harga`(R) |  |  |  | 
+| 40 | `POST /laporan/ringkasan/list` | `kunjungan`(R); `pembayaran`(R) |  | `v_rekap_kunjungan_harian` |  | 
+| 41 | `POST /laporan/tren-layanan/list` | `kunjungan`(R); `layanan`(R) |  | `v_tren_layanan` |  | 
+| 42 | `POST /laporan/jam-tersibuk/list` | `reservasi`(R) |  | `v_jam_tersibuk` |  | 
+| 43 | `POST /laporan/perbandingan/list` | `tagihan_rincian`(R); `riwayat_harga`(R); `kunjungan`(R) |  | `v_penjualan_item_periode` |  | 
+| 44 | `POST /laporan/export` | `kunjungan`(R); `pembayaran`(R); `audit_logs`(C) |  | `v_rekap_kunjungan_harian` |  | 
+| 45 | `POST /konten/list` | `konten_publik`(R) |  |  |  | 
+| 46 | `POST /konten` | `konten_publik`(C) |  |  |  | 
+| 47 | `PATCH /konten/{id}` | `konten_publik`(R,U) |  |  |  | 
+| 48 | `DELETE /konten/{id}` | `konten_publik`(R,U) |  |  |  | 
+| 49 | `POST /notifikasi/log/list` | `log_notifikasi`(R) |  |  |  | 
+| 50 | `POST /notifikasi/{id}/kirim-ulang` | `log_notifikasi`(R,U) |  |  |  | 
+| 51 | `POST /audit-logs/list` | `audit_logs`(R); `users`(R) |  | `v_audit_log_detail` |  | 
+
+### 3.5 API Constraints
+
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| APC-01 | Seluruh input divalidasi dengan skema zod sebelum masuk Service; kegagalan dikembalikan sebagai HTTP 422 dengan `error_code` FSD Bagian 6 | FSD Bagian 4.2 | 
+| APC-02 | Endpoint publik dibatasi 10 request/menit per IP (`express-rate-limit`) dan tidak pernah mengembalikan data medis | FSD-2.4, FSD-2.5 | 
+| APC-03 | Peran diperiksa di middleware `CheckRole` pada setiap route; menyembunyikan menu di frontend bukan mekanisme keamanan | FR-048 | 
+| APC-04 | Daftar WAJIB dipaginasi: default 15, maksimum 100 per halaman (`per_page`) | Performance | 
+| APC-05 | Setiap request protected menyetel `SESSION_CONTEXT(user_id, ip)` pada koneksi database sebelum query agar trigger audit mengetahui pelaku perubahan | FSD-2.19, DR-008 | 
+| APC-06 | Endpoint tidak menampilkan detail teknis (stack trace, pesan SQL); semua error dipetakan ke katalog `ERR-*` dengan pesan ramah pengguna | FSD Bagian 6 | 
+| APC-07 | Endpoint ubah/hapus `audit_logs` tidak disediakan (append-only) | DR-008 | 
+
+## TSD Bagian 4 Database Design Specification
+
+### 4.1 ERD (Entity Relationship Diagram)
+
+*(ERD dari dbdiagram.io menampilkan 18 entitas: `konten_publik`, `users`, `pasien`, `sesi_praktik`, `layanan`, `item_inventaris`, `otp_reset`, `audit_logs`, `reservasi`, `alergi_kondisi`, `riwayat_harga`, `kunjungan`, `log_notifikasi`, `riwayat_stok`, `tagihan`, `resep_item`, `tagihan_rincian`, dan `pembayaran`)*
+
+### 4.2 Class Diagram
+
+*(Class Diagram menampilkan relasi PK/FK antar 18 entitas utama)*
+
+### 4.3 Table Definition
+
+#### 4.3.1 Tabel `users`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Kredensial dan peran pengguna internal (Bidan, Admin) | 
+| Dirujuk oleh FSD | FSD-2.1 Login & Verifikasi Kredensial (R,U)<br>FSD-2.3 Reset Kata Sandi via Nomor Telepon (R,U)<br>FSD-2.18 Notifikasi & Pengingat Otomatis (R) | 
+| Endpoint terkait | `POST /auth/login`; `POST /auth/refresh`; `POST /auth/reset/request`; `POST /auth/reset/verify`; `POST /audit-logs/list` | 
+| Audit perubahan data | `trg_audit_users` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `user_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `username` | `NVARCHAR(50)` | NOT NULL |  | UNIQUE | 
+| `nama_lengkap` | `NVARCHAR(100)` | NOT NULL |  |  | 
+| `password_hash` | `VARCHAR(100)` | NOT NULL |  | hash bcrypt cost 12, tidak pernah plaintext | 
+| `role` | `VARCHAR(10)` | NOT NULL |  | `CHECK IN ('BIDAN', 'ADMIN')` | 
+| `no_telepon` | `VARCHAR(16)` | NOT NULL |  | format `0xxx`/`+62xxx`, min 10 digit; untuk OTP | 
+| `is_active` | `BIT` | NOT NULL | `1` | nonaktifkan, jangan hapus | 
+| `failed_attempts` | `TINYINT` | NOT NULL | `0` | CHECK 0-5 | 
+| `locked_until` | `DATETIME2` | NULL | `NULL` | terisi saat akun terkunci | 
+| `last_login_at` | `DATETIME2` | NULL | `NULL` | diperbarui saat login sukses | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.2 Tabel `otp_reset`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Kode OTP reset kata sandi (hash, berumur pendek) | 
+| Dirujuk oleh FSD | FSD-2.3 Reset Kata Sandi via Nomor Telepon (C,R,U) | 
+| Endpoint terkait | `POST /auth/reset/request`; `POST /auth/reset/verify` | 
+| Audit perubahan data | Tidak diaudit (log teknis) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `otp_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `user_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> users(user_id) ON DELETE CASCADE` | 
+| `kode_hash` | `VARCHAR(100)` | NOT NULL |  | hash OTP 6 digit | 
+| `expired_at` | `DATETIME2` | NOT NULL |  | `created_at` + 10 menit | 
+| `is_used` | `BIT` | NOT NULL | `0` | sekali pakai | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.3 Tabel `pasien`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Identitas pasien (satu profil per NIK) | 
+| Dirujuk oleh FSD | FSD-2.5 Reservasi Kunjungan Online (C,R)<br>FSD-2.6 Pendaftaran Pasien Walk-in oleh Admin (C,R)<br>FSD-2.8 Cari Riwayat & Buka Profil Pasien (R)<br>FSD-2.11 Cetak / Unduh Ringkasan Rekam Medis (PDF) (R) | 
+| Endpoint terkait | `POST /public/pasien/cek`; `POST /public/reservasi`; `POST /pasien/identitas/list`; `POST /pasien/walk-in`; `POST /reservasi/list`; `POST /pasien/list`; `POST /pasien/{id}/rme/detail`; `POST /pasien/{id}/alergi`; `POST /pasien/{id}/rme/export`; `POST /tagihan/list` | 
+| Audit perubahan data | `trg_audit_pasien` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `pasien_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `nik` | `CHAR(16)` | NOT NULL |  | UNIQUE; CHECK 16 digit numerik | 
+| `nama` | `NVARCHAR(100)` | NOT NULL |  |  | 
+| `tgl_lahir` | `DATE` | NULL | `NULL` | CHECK $<$ hari ini | 
+| `alamat` | `NVARCHAR(255)` | NULL | `NULL` |  | 
+| `no_telepon` | `VARCHAR(16)` | NOT NULL |  | CHECK format `0xxx` / `+62xxx`, min 10 digit | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.4 Tabel `sesi_praktik`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Sesi praktik per tanggal beserta kuota | 
+| Dirujuk oleh FSD | FSD-2.5 Reservasi Kunjungan Online (R)<br>FSD-2.6 Pendaftaran Pasien Walk-in oleh Admin (R)<br>FSD-2.7 Kelola Reservasi, Antrean & Kuota Sesi (C,R,U) | 
+| Endpoint terkait | `POST /public/sesi/list`; `POST /public/reservasi`; `POST /pasien/walk-in`; `PATCH /reservasi/{id}/jadwal`; `POST /sesi/list`; `POST /sesi`; `PATCH /sesi/{id}` | 
+| Audit perubahan data | `trg_audit_sesi_praktik` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `sesi_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `tanggal` | `DATE` | NOT NULL |  |  | 
+| `jam_mulai` | `TIME(0)` | NOT NULL |  |  | 
+| `jam_selesai` | `TIME(0)` | NOT NULL |  | `CHECK > jam_mulai` | 
+| `kuota_maks` | `SMALLINT` | NOT NULL |  | `CHECK > 0` | 
+| `durasi_per_pasien` | `TINYINT` | NOT NULL | `15` | `CHECK > 0`; menit | 
+| `is_active` | `BIT` | NOT NULL | `1` |  | 
+
+#### 4.3.5 Tabel `layanan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Daftar layanan praktik (kebidanan dan umum) | 
+| Dirujuk oleh FSD | FSD-2.4 Lihat Halaman Publik (Profil & Branding) (R)<br>FSD-2.5 Reservasi Kunjungan Online (R)<br>FSD-2.6 Pendaftaran Pasien Walk-in oleh Admin (R)<br>FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (R)<br>FSD-2.15 Kelola Harga & Riwayat Harga Obat, Produk, Layanan (R) | 
+| Endpoint terkait | `POST /public/layanan/list`; `POST /public/reservasi`; `POST /pasien/walk-in`; `POST /reservasi/list`; `POST /pasien/{id}/kunjungan`; `POST /harga/list`; `PUT /harga/{ref_tipe}/{ref_id}`; `POST /laporan/tren-layanan/list` | 
+| Audit perubahan data | `trg_audit_layanan` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `layanan_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `nama` | `NVARCHAR(100)` | NOT NULL |  | UNIQUE | 
+| `kategori` | `VARCHAR(15)` | NOT NULL |  | `CHECK IN ('KEBIDANAN', 'UMUM')` | 
+| `deskripsi` | `NVARCHAR(255)` | NULL | `NULL` |  | 
+| `is_active` | `BIT` | NOT NULL | `1` |  | 
+
+#### 4.3.6 Tabel `reservasi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Reservasi dan antrean kunjungan | 
+| Dirujuk oleh FSD | FSD-2.5 Reservasi Kunjungan Online (C,R)<br>FSD-2.6 Pendaftaran Pasien Walk-in oleh Admin (C)<br>FSD-2.7 Kelola Reservasi, Antrean & Kuota Sesi (R,U)<br>FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (U)<br>FSD-2.16 Tinjau Laporan Operasional & Analisis Efek Harga (R)<br>FSD-2.18 Notifikasi & Pengingat Otomatis (R) | 
+| Endpoint terkait | `POST /public/sesi/list`; `POST /public/reservasi`; `POST /pasien/walk-in`; `POST /reservasi/list`; `PATCH /reservasi/{id}/jadwal`; `PATCH /reservasi/{id}/batal`; `POST /sesi/list`; `PATCH /sesi/{id}`; `PATCH /reservasi/{id}/status`; `POST /pasien/{id}/kunjungan`; `POST /laporan/jam-tersibuk/list` | 
+| Audit perubahan data | `trg_audit_reservasi` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `reservasi_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `pasien_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> pasien(pasien_id)` | 
+| `sesi_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> sesi_praktik(sesi_id)` | 
+| `layanan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> layanan(layanan_id)` | 
+| `nomor_antrean` | `SMALLINT` | NOT NULL |  | `CHECK > 0` | 
+| `estimasi_jam` | `TIME(0)` | NOT NULL |  | dihitung sistem | 
+| `status` | `VARCHAR(12)` | NOT NULL | `MENUNGGU` | `CHECK IN ('MENUNGGU', 'DIPANGGIL', 'SELESAI', 'DIBATALKAN')` | 
+| `metode_daftar` | `VARCHAR(14)` | NOT NULL |  | `CHECK IN ('ONLINE', 'MANUAL_ADMIN')` | 
+| `dibuat_oleh` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> users(user_id)` | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.7 Tabel `kunjungan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Entri rekam medis per kunjungan (append-only) | 
+| Dirujuk oleh FSD | FSD-2.8 Cari Riwayat & Buka Profil Pasien (R)<br>FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (C,R)<br>FSD-2.11 Cetak / Unduh Ringkasan Rekam Medis (PDF) (R)<br>FSD-2.12 Catat Pembayaran Kunjungan & Tagihan (R)<br>FSD-2.16 Tinjau Laporan Operasional & Analisis Efek Harga (R) | 
+| Endpoint terkait | `POST /pasien/{id}/rme/detail`; `POST /pasien/{id}/kunjungan`; `PATCH /kunjungan/{id}/catatan`; `POST /pasien/{id}/rme/export`; `POST /kunjungan/{id}/tagihan/detail`; `POST /tagihan/list`; `POST /laporan/ringkasan/list`; `POST /laporan/tren-layanan/list`; `POST /laporan/perbandingan/list`; `POST /laporan/export` | 
+| Audit perubahan data | `trg_audit_kunjungan` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `kunjungan_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `pasien_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> pasien(pasien_id)` | 
+| `reservasi_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> reservasi(reservasi_id)` | 
+| `bidan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> users(user_id)` | 
+| `layanan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> layanan(layanan_id)` | 
+| `tanggal_kunjungan` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+| `keluhan` | `NVARCHAR(MAX)` | NOT NULL |  |  | 
+| `pemeriksaan_fisik` | `NVARCHAR(MAX)` | NULL | `NULL` |  | 
+| `diagnosis` | `NVARCHAR(255)` | NOT NULL |  | tidak dapat diubah Admin | 
+| `tindakan` | `NVARCHAR(255)` | NULL | `NULL` |  | 
+| `catatan_bebas` | `NVARCHAR(MAX)` | NULL | `NULL` |  | 
+| `koreksi_dari_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> kunjungan(kunjungan_id)` | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.8 Tabel `resep_item`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Obat/produk pada resep suatu kunjungan | 
+| Dirujuk oleh FSD | FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (C)<br>FSD-2.10 Penanganan Peringatan Keselamatan Pasien (Red-Flag) (R) | 
+| Endpoint terkait | `POST /pasien/{id}/kunjungan` | 
+| Audit perubahan data | `trg_audit_resep_item` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `resep_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `kunjungan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> kunjungan(kunjungan_id)` | 
+| `item_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> item_inventaris(item_id)` | 
+| `jumlah` | `DECIMAL(10,2)` | NOT NULL |  | `CHECK > 0` | 
+| `aturan_pakai` | `NVARCHAR(100)` | NULL | `NULL` |  | 
+
+#### 4.3.9 Tabel `alergi_kondisi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Alergi obat, kehamilan risiko tinggi, dan penyakit bawaan (sumber red-flag) | 
+| Dirujuk oleh FSD | FSD-2.8 Cari Riwayat & Buka Profil Pasien (R)<br>FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (R)<br>FSD-2.10 Penanganan Peringatan Keselamatan Pasien (Red-Flag) (C,R,U)<br>FSD-2.11 Cetak / Unduh Ringkasan Rekam Medis (PDF) (R) | 
+| Endpoint terkait | `POST /pasien/{id}/rme/detail`; `POST /pasien/{id}/alergi`; `PATCH /alergi/{id}`; `POST /pasien/{id}/red-flag/konfirmasi`; `POST /pasien/{id}/kunjungan`; `POST /pasien/{id}/rme/export` | 
+| Audit perubahan data | `trg_audit_alergi_kondisi` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `alergi_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `pasien_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> pasien(pasien_id)` | 
+| `kategori` | `VARCHAR(16)` | NOT NULL |  | `CHECK IN ('ALERGI_OBAT', 'KEHAMILAN_RISTI', 'PENYAKIT_BAWAAN')` | 
+| `nama` | `NVARCHAR(100)` | NOT NULL |  |  | 
+| `item_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> item_inventaris(item_id)` | 
+| `keterangan` | `NVARCHAR(255)` | NULL | `NULL` |  | 
+| `is_active` | `BIT` | NOT NULL | `1` | tidak pernah dihapus (DR-004) | 
+| `dicatat_oleh` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> users(user_id)` | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.10 Tabel `item_inventaris`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Master obat dan produk kesehatan beserta stok | 
+| Dirujuk oleh FSD | FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (R,U)<br>FSD-2.10 Penanganan Peringatan Keselamatan Pasien (Red-Flag) (R)<br>FSD-2.14 Kelola Stok Obat & Produk Kesehatan (C,R,U)<br>FSD-2.15 Kelola Harga & Riwayat Harga Obat, Produk, Layanan (R)<br>FSD-2.18 Notifikasi & Pengingat Otomatis (R) | 
+| Endpoint terkait | `POST /pasien/{id}/kunjungan`; `POST /inventaris/list`; `POST /inventaris`; `PATCH /inventaris/{id}`; `POST /inventaris/{id}/restock`; `POST /inventaris/{id}/riwayat/list`; `POST /harga/list`; `PUT /harga/{ref_tipe}/{ref_id}` | 
+| Audit perubahan data | `trg_audit_item_inventaris` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `item_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `nama` | `NVARCHAR(100)` | NOT NULL |  |  | 
+| `kategori` | `VARCHAR(16)` | NOT NULL |  | `CHECK IN ('OBAT', 'PRODUK_KESEHATAN')` | 
+| `satuan` | `VARCHAR(20)` | NOT NULL |  |  | 
+| `stok` | `DECIMAL(10,2)` | NOT NULL | `0` | `CHECK >= 0` | 
+| `stok_minimum` | `DECIMAL(10,2)` | NOT NULL | `5` | `CHECK >= 0` | 
+| `tgl_kedaluwarsa` | `DATE` | NULL | `NULL` |  | 
+| `is_active` | `BIT` | NOT NULL | `1` |  | 
+
+#### 4.3.11 Tabel `riwayat_stok`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Riwayat restock dan pemakaian stok | 
+| Dirujuk oleh FSD | FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (C)<br>FSD-2.14 Kelola Stok Obat & Produk Kesehatan (C,R) | 
+| Endpoint terkait | `POST /pasien/{id}/kunjungan`; `POST /inventaris/{id}/restock`; `POST /inventaris/{id}/riwayat/list` | 
+| Audit perubahan data | `trg_audit_riwayat_stok` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `riwayat_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `item_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> item_inventaris(item_id)` | 
+| `jenis` | `VARCHAR(8)` | NOT NULL |  | `CHECK IN ('RESTOCK', 'PAKAI', 'KOREKSI')` | 
+| `jumlah` | `DECIMAL(10,2)` | NOT NULL |  | `CHECK > 0` | 
+| `harga_beli` | `DECIMAL(12,2)` | NULL | `NULL` | `CHECK >= 0` | 
+| `kunjungan_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> kunjungan(kunjungan_id)` | 
+| `user_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> users(user_id)` | 
+| `tanggal` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.12 Tabel `riwayat_harga`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Harga jual obat/produk/layanan beserta masa berlaku (log perubahan harga) | 
+| Dirujuk oleh FSD | FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (R)<br>FSD-2.15 Kelola Harga & Riwayat Harga Obat, Produk, Layanan (C,R,U)<br>FSD-2.16 Tinjau Laporan Operasional & Analisis Efek Harga (R) | 
+| Endpoint terkait | `POST /pasien/{id}/kunjungan`; `POST /harga/list`; `PUT /harga/{ref_tipe}/{ref_id}`; `POST /harga/{ref_tipe}/{ref_id}/riwayat/list`; `POST /laporan/perbandingan/list` | 
+| Audit perubahan data | `trg_audit_riwayat_harga` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `harga_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `ref_tipe` | `VARCHAR(8)` | NOT NULL |  | `CHECK IN ('ITEM', 'LAYANAN')` | 
+| `item_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> item_inventaris(item_id)` | 
+| `layanan_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> layanan(layanan_id)` | 
+| `harga` | `DECIMAL(12,2)` | NOT NULL |  | `CHECK > 0` | 
+| `berlaku_dari` | `DATE` | NOT NULL |  |  | 
+| `berlaku_sampai` | `DATE` | NULL | `NULL` | `NULL` = masih berlaku | 
+| `alasan` | `NVARCHAR(255)` | NOT NULL |  |  | 
+| `diubah_oleh` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> users(user_id)` | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.13 Tabel `tagihan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Tagihan per kunjungan | 
+| Dirujuk oleh FSD | FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (C)<br>FSD-2.12 Catat Pembayaran Kunjungan & Tagihan (R,U)<br>FSD-2.13 Rekap Pendapatan Harian & Bulanan (R) | 
+| Endpoint terkait | `POST /pasien/{id}/kunjungan`; `POST /kunjungan/{id}/tagihan/detail`; `POST /tagihan/{id}/pembayaran`; `POST /tagihan/list`; `POST /keuangan/rekap/list` | 
+| Audit perubahan data | `trg_audit_tagihan` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `tagihan_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `kunjungan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> kunjungan(kunjungan_id)` | 
+| `total_tagihan` | `DECIMAL(14,2)` | NOT NULL | `0` | `CHECK >= 0` | 
+| `total_dibayar` | `DECIMAL(14,2)` | NOT NULL | `0` | `CHECK >= 0` | 
+| `status` | `VARCHAR(11)` | NOT NULL | `BELUM_LUNAS` | `CHECK IN ('BELUM_LUNAS', 'LUNAS')` | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+*Constraint tabel: `UNIQUE (kunjungan_id)`; `CHECK (total_dibayar <= total_tagihan)`*
+
+#### 4.3.14 Tabel `tagihan_rincian`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Rincian jasa dan obat/produk pada tagihan (snapshot harga) | 
+| Dirujuk oleh FSD | FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (C)<br>FSD-2.12 Catat Pembayaran Kunjungan & Tagihan (R)<br>FSD-2.16 Tinjau Laporan Operasional & Analisis Efek Harga (R) | 
+| Endpoint terkait | `POST /pasien/{id}/kunjungan`; `POST /kunjungan/{id}/tagihan/detail`; `POST /laporan/perbandingan/list` | 
+| Audit perubahan data | `trg_audit_tagihan_rincian` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `rincian_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `tagihan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> tagihan(tagihan_id) ON DELETE CASCADE` | 
+| `item_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> item_inventaris(item_id)` | 
+| `layanan_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> layanan(layanan_id)` | 
+| `qty` | `DECIMAL(10,2)` | NOT NULL |  | `CHECK > 0` | 
+| `harga_satuan` | `DECIMAL(12,2)` | NOT NULL |  | snapshot harga berlaku | 
+| `subtotal` | `AS (qty*harga_satuan) PERSISTED` | NOT NULL |  | computed column | 
+
+#### 4.3.15 Tabel `pembayaran`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Transaksi pembayaran (penuh/sebagian) | 
+| Dirujuk oleh FSD | FSD-2.12 Catat Pembayaran Kunjungan & Tagihan (C,R)<br>FSD-2.13 Rekap Pendapatan Harian & Bulanan (R)<br>FSD-2.16 Tinjau Laporan Operasional & Analisis Efek Harga (R) | 
+| Endpoint terkait | `POST /kunjungan/{id}/tagihan/detail`; `POST /tagihan/{id}/pembayaran`; `POST /keuangan/rekap/list`; `POST /laporan/ringkasan/list`; `POST /laporan/export` | 
+| Audit perubahan data | `trg_audit_pembayaran` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `pembayaran_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `tagihan_id` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> tagihan(tagihan_id)` | 
+| `jumlah` | `DECIMAL(14,2)` | NOT NULL |  | `CHECK > 0` | 
+| `jalur` | `VARCHAR(8)` | NOT NULL |  | `CHECK IN ('MANDIRI', 'BPJS', 'ASURANSI')` | 
+| `waktu_bayar` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+| `dicatat_oleh` | `UNIQUEIDENTIFIER` | NOT NULL |  | `FK -> users(user_id)` | 
+
+#### 4.3.16 Tabel `konten_publik`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Konten halaman publik (profil, layanan, kontak, galeri, testimoni) | 
+| Dirujuk oleh FSD | FSD-2.4 Lihat Halaman Publik (Profil & Branding) (R)<br>FSD-2.17 Kelola Galeri & Testimoni Halaman Publik (C,R,U) | 
+| Endpoint terkait | `POST /public/konten/list`; `POST /konten/list`; `POST /konten`; `PATCH /konten/{id}`; `DELETE /konten/{id}` | 
+| Audit perubahan data | `trg_audit_konten_publik` (`INSERT`/`UPDATE`/`DELETE` $\rightarrow$ `audit_logs`) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `konten_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `tipe` | `VARCHAR(10)` | NOT NULL |  | `CHECK IN ('PROFIL', 'LAYANAN', 'KONTAK', 'GALERI', 'TESTIMONI')` | 
+| `judul` | `NVARCHAR(150)` | NOT NULL |  |  | 
+| `isi` | `NVARCHAR(MAX)` | NULL | `NULL` |  | 
+| `media_url` | `VARCHAR(255)` | NULL | `NULL` |  | 
+| `urutan` | `SMALLINT` | NOT NULL | `0` |  | 
+| `is_published` | `BIT` | NOT NULL | `1` | soft delete $= 0$ | 
+| `updated_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.17 Tabel `log_notifikasi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Log pengiriman notifikasi dan pengingat | 
+| Dirujuk oleh FSD | FSD-2.3 Reset Kata Sandi via Nomor Telepon (C)<br>FSD-2.5 Reservasi Kunjungan Online (C)<br>FSD-2.7 Kelola Reservasi, Antrean & Kuota Sesi (C)<br>FSD-2.18 Notifikasi & Pengingat Otomatis (C,R,U) | 
+| Endpoint terkait | `POST /auth/reset/request`; `POST /public/reservasi`; `PATCH /reservasi/{id}/jadwal`; `PATCH /reservasi/{id}/batal`; `POST /notifikasi/log/list`; `POST /notifikasi/{id}/kirim-ulang` | 
+| Audit perubahan data | Tidak diaudit (log teknis) | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `notif_id` | `UNIQUEIDENTIFIER` | NOT NULL | `NEWSEQUENTIALID()` | PRIMARY KEY | 
+| `jenis` | `VARCHAR(14)` | NOT NULL |  | `CHECK IN ('KONFIRMASI', 'PENGINGAT_H1', 'PERUBAHAN', 'INVENTARIS', 'OTP')` | 
+| `reservasi_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> reservasi(reservasi_id)` | 
+| `tujuan` | `VARCHAR(16)` | NOT NULL |  | nomor telepon | 
+| `pesan` | `NVARCHAR(500)` | NOT NULL |  |  | 
+| `status` | `VARCHAR(8)` | NOT NULL | `ANTRE` | `CHECK IN ('ANTRE', 'TERKIRIM', 'GAGAL')` | 
+| `retry_count` | `TINYINT` | NOT NULL | `0` | CHECK 0-3 | 
+| `waktu_kirim` | `DATETIME2` | NULL | `NULL` |  | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+#### 4.3.18 Tabel `audit_logs`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Jejak audit akses dan perubahan data (append-only) | 
+| Dirujuk oleh FSD | FSD-2.1 Login & Verifikasi Kredensial (C)<br>FSD-2.2 Logout & Auto-Logout Sesi (C)<br>FSD-2.3 Reset Kata Sandi via Nomor Telepon (C)<br>FSD-2.5 Reservasi Kunjungan Online (C)<br>FSD-2.6 Pendaftaran Pasien Walk-in oleh Admin (C)<br>FSD-2.7 Kelola Reservasi, Antrean & Kuota Sesi (C)<br>FSD-2.8 Cari Riwayat & Buka Profil Pasien (C)<br>FSD-2.9 Pemeriksaan & Pencatatan Rekam Medis (C)<br>FSD-2.10 Penanganan Peringatan Keselamatan Pasien (Red-Flag) (C)<br>FSD-2.11 Cetak / Unduh Ringkasan Rekam Medis (PDF) (C)<br>FSD-2.12 Catat Pembayaran Kunjungan & Tagihan (C)<br>FSD-2.14 Kelola Stok Obat & Produk Kesehatan (C)<br>FSD-2.15 Kelola Harga & Riwayat Harga Obat, Produk, Layanan (C)<br>FSD-2.16 Tinjau Laporan Operasional & Analisis Efek Harga (C)<br>FSD-2.17 Kelola Galeri & Testimoni Halaman Publik (C)<br>FSD-2.18 Notifikasi & Pengingat Otomatis (C)<br>FSD-2.19 Lihat Audit Log Perubahan & Akses Data (R) | 
+| Endpoint terkait | `POST /auth/login`; `POST /auth/logout`; `POST /pasien/{id}/rme/detail`; `POST /pasien/{id}/red-flag/konfirmasi`; `POST /pasien/{id}/rme/export`; `POST /laporan/export`; `POST /audit-logs/list` | 
+| Audit perubahan data | Tabel audit itu sendiri; dilindungi `trg_audit_logs_immutable` | 
+
+| Kolom | Tipe Data | Null? | Default | Constraint / Keterangan | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `log_id` | `BIGINT IDENTITY(1,1)` | NOT NULL |  | PRIMARY KEY (urutan kronologis) | 
+| `user_id` | `UNIQUEIDENTIFIER` | NULL |  | `FK -> users(user_id) ON DELETE SET NULL` | 
+| `user_ref` | `NVARCHAR(50)` | NULL | `NULL` | snapshot username saat aksi | 
+| `aksi` | `VARCHAR(40)` | NOT NULL |  | `LOGIN_SUCCESS`, `LOGIN_FAILED`, `VIEW_RME`, `INSERT`, `UPDATE`, `DELETE`, `DATA_EXPORTED`, ... | 
+| `entitas` | `VARCHAR(40)` | NULL | `NULL` | nama tabel terdampak | 
+| `entitas_id` | `VARCHAR(40)` | NULL | `NULL` | PK baris terdampak | 
+| `nilai_lama` | `NVARCHAR(MAX)` | NULL | `NULL` | JSON; CHECK ISJSON | 
+| `nilai_baru` | `NVARCHAR(MAX)` | NULL | `NULL` | JSON; CHECK ISJSON | 
+| `ip_address` | `VARCHAR(45)` | NULL | `NULL` | IPv4/IPv6 | 
+| `created_at` | `DATETIME2` | NOT NULL | `SYSDATETIME()` |  | 
+
+### 4.4 Indexing Strategy
+
+| Tabel | Kolom | Tipe Index | Alasan | 
+| ----- | ----- | ----- | ----- | 
+| `users` | `username` | UNIQUE | Login (FSD-2.1) | 
+| `pasien` | `nik` | UNIQUE | Validasi NIK unik (FR-003) | 
+| `pasien` | `nama` | INDEX | Pencarian riwayat (FR-015) | 
+| `pasien` | `tgl_lahir` | INDEX | Pencarian riwayat | 
+| `pasien` | `no_telepon` | INDEX | Cek pasien lama (FR-004) | 
+| `sesi_praktik` | `(tanggal, jam_mulai)` | UNIQUE | Satu sesi per jam mulai | 
+| `reservasi` | `(sesi_id, nomor_antrean) WHERE status <> 'DIBATALKAN'` | UNIQUE FILTERED INDEX | Nomor antrean unik (FR-005) | 
+| `reservasi` | `(sesi_id, status)` | INDEX | Hitung kuota dan daftar antrean | 
+| `reservasi` | `pasien_id` | INDEX | Riwayat reservasi pasien | 
+| `kunjungan` | `(pasien_id, tanggal_kunjungan DESC)` | INDEX | Riwayat kronologis (FR-016) | 
+| `resep_item` | `kunjungan_id` | INDEX | Muat resep kunjungan | 
+| `alergi_kondisi` | `(pasien_id, is_active)` | INDEX | Red-flag saat profil dibuka | 
+| `item_inventaris` | `(nama, kategori)` | UNIQUE | Cegah item ganda | 
+| `item_inventaris` | `tgl_kedaluwarsa` | INDEX | Peringatan kedaluwarsa (FR-034) | 
+| `riwayat_stok` | `(item_id, tanggal DESC)` | INDEX | Riwayat penggunaan (FR-036) | 
+| `riwayat_harga` | `(item_id, berlaku_dari DESC) WHERE item_id IS NOT NULL` | FILTERED INDEX | Harga berlaku item | 
+| `riwayat_harga` | `(layanan_id, berlaku_dari DESC) WHERE layanan_id IS NOT NULL` | FILTERED INDEX | Harga berlaku layanan | 
+| `tagihan` | `status WHERE status = 'BELUM_LUNAS'` | FILTERED INDEX | Daftar belum lunas (FR-030) | 
+| `pembayaran` | `waktu_bayar` | INDEX | Rekap pendapatan (FR-027, FR-028) | 
+| `log_notifikasi` | `(status, created_at)` | INDEX | Pemantauan dan kirim ulang | 
+| `audit_logs` | `created_at` | INDEX | Filter rentang waktu | 
+| `audit_logs` | `(user_id, created_at)` | INDEX | Filter per pengguna | 
+| `audit_logs` | `(entitas, entitas_id)` | INDEX | Jejak per baris data | 
+
+### 4.5 Pemetaan Tabel $\rightarrow$ Fungsi FSD $\rightarrow$ Endpoint
+
+| Tabel | Fungsi FSD (operasi) | Endpoint | 
+| ----- | ----- | ----- | 
+| `users` | 2.1 (R,U); 2.3 (R,U); 2.18 (R) | `/auth/login`<br>`/auth/refresh`<br>`/auth/reset/request`<br>`/auth/reset/verify`<br>`/audit-logs/list` | 
+| `otp_reset` | 2.3 (C,R,U) | `/auth/reset/request`<br>`/auth/reset/verify` | 
+| `pasien` | 2.5 (C,R); 2.6 (C,R); 2.8 (R); 2.11 (R) | `/public/pasien/cek`<br>`/public/reservasi`<br>`/pasien/identitas/list`<br>`/pasien/walk-in`<br>`/reservasi/list`<br>`/pasien/list`<br>`/pasien/{id}/rme/detail`<br>`/pasien/{id}/alergi`<br>`/pasien/{id}/rme/export`<br>`/tagihan/list` | 
+| `sesi_praktik` | 2.5 (R); 2.6 (R); 2.7 (C,R,U) | `/public/sesi/list`<br>`/public/reservasi`<br>`/pasien/walk-in`<br>`/reservasi/{id}/jadwal`<br>`/sesi/list`<br>`/sesi`<br>`/sesi/{id}` | 
+| `layanan` | 2.4 (R); 2.5 (R); 2.6 (R); 2.9 (R); 2.15 (R) | `/public/layanan/list`<br>`/public/reservasi`<br>`/pasien/walk-in`<br>`/reservasi/list`<br>`/pasien/{id}/kunjungan`<br>`/harga/list`<br>`/harga/{ref_tipe}/{ref_id}`<br>`/laporan/tren-layanan/list` | 
+| `reservasi` | 2.5 (C,R); 2.6 (C); 2.7 (R,U); 2.9 (U); 2.16 (R); 2.18 (R) | `/public/sesi/list`<br>`/public/reservasi`<br>`/pasien/walk-in`<br>`/reservasi/list`<br>`/reservasi/{id}/jadwal`<br>`/reservasi/{id}/batal`<br>`/sesi/list`<br>`/sesi/{id}`<br>`/reservasi/{id}/status`<br>`/pasien/{id}/kunjungan`<br>`/laporan/jam-tersibuk/list` | 
+| `kunjungan` | 2.8 (R); 2.9 (C,R); 2.11 (R); 2.12 (R); 2.16 (R) | `/pasien/{id}/rme/detail`<br>`/pasien/{id}/kunjungan`<br>`/kunjungan/{id}/catatan`<br>`/pasien/{id}/rme/export`<br>`/kunjungan/{id}/tagihan/detail`<br>`/tagihan/list`<br>`/laporan/ringkasan/list`<br>`/laporan/tren-layanan/list`<br>`/laporan/perbandingan/list`<br>`/laporan/export` | 
+| `resep_item` | 2.9 (C); 2.10 (R) | `/pasien/{id}/kunjungan` | 
+| `alergi_kondisi` | 2.8 (R); 2.9 (R); 2.10 (C,R,U); 2.11 (R) | `/pasien/{id}/rme/detail`<br>`/pasien/{id}/alergi`<br>`/alergi/{id}`<br>`/pasien/{id}/red-flag/konfirmasi`<br>`/pasien/{id}/kunjungan`<br>`/pasien/{id}/rme/export` | 
+| `item_inventaris` | 2.9 (R,U); 2.10 (R); 2.14 (C,R,U); 2.15 (R); 2.18 (R) | `/pasien/{id}/kunjungan`<br>`/inventaris/list`<br>`/inventaris`<br>`/inventaris/{id}`<br>`/inventaris/{id}/restock`<br>`/inventaris/{id}/riwayat/list`<br>`/harga/list`<br>`/harga/{ref_tipe}/{ref_id}` | 
+| `riwayat_stok` | 2.9 (C); 2.14 (C,R) | `/pasien/{id}/kunjungan`<br>`/inventaris/{id}/restock`<br>`/inventaris/{id}/riwayat/list` | 
+| `riwayat_harga` | 2.9 (R); 2.15 (C,R,U); 2.16 (R) | `/pasien/{id}/kunjungan`<br>`/harga/list`<br>`/harga/{ref_tipe}/{ref_id}`<br>`/harga/{ref_tipe}/{ref_id}/riwayat/list`<br>`/laporan/perbandingan/list` | 
+| `tagihan` | 2.9 (C); 2.12 (R,U); 2.13 (R) | `/pasien/{id}/kunjungan`<br>`/kunjungan/{id}/tagihan/detail`<br>`/tagihan/{id}/pembayaran`<br>`/tagihan/list`<br>`/keuangan/rekap/list` | 
+| `tagihan_rincian` | 2.9 (C); 2.12 (R); 2.16 (R) | `/pasien/{id}/kunjungan`<br>`/kunjungan/{id}/tagihan/detail`<br>`/laporan/perbandingan/list` | 
+| `pembayaran` | 2.12 (C,R); 2.13 (R); 2.16 (R) | `/kunjungan/{id}/tagihan/detail`<br>`/tagihan/{id}/pembayaran`<br>`/keuangan/rekap/list`<br>`/laporan/ringkasan/list`<br>`/laporan/export` | 
+| `konten_publik` | 2.4 (R); 2.17 (C,R,U) | `/public/konten/list`<br>`/konten/list`<br>`/konten`<br>`/konten/{id}`<br>`/konten/{id}` | 
+| `log_notifikasi` | 2.3 (C); 2.5 (C); 2.7 (C); 2.18 (C,R,U) | `/auth/reset/request`<br>`/public/reservasi`<br>`/reservasi/{id}/jadwal`<br>`/reservasi/{id}/batal`<br>`/notifikasi/log/list`<br>`/notifikasi/{id}/kirim-ulang` | 
+| `audit_logs` | 2.1 (C); 2.2 (C); 2.3 (C); 2.5 (C); 2.6 (C); 2.7 (C); 2.8 (C); 2.9 (C); 2.10 (C); 2.11 (C); 2.12 (C); 2.14 (C); 2.15 (C); 2.16 (C); 2.17 (C); 2.18 (C); 2.19 (R) | `/auth/login`<br>`/auth/logout`<br>`/pasien/{id}/rme/detail`<br>`/pasien/{id}/red-flag/konfirmasi`<br>`/pasien/{id}/rme/export`<br>`/laporan/export`<br>`/audit-logs/list` | 
+
+### 4.6 Database Constraints
+
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| DBC-01 | Seluruh primary key bertipe `UNIQUEIDENTIFIER` (default `NEWSEQUENTIALID()`) agar tidak dapat ditebak pada URL; pengecualian `audit_logs` memakai `BIGINT IDENTITY` untuk urutan kronologis | Security | 
+| DBC-02 | Foreign key memakai `ON DELETE NO ACTION` (restrict) kecuali `otp_reset` dan `tagihan_rincian` (`CASCADE`) serta `audit_logs.user_id` (`SET NULL`) | Integritas | 
+| DBC-03 | Stok item tidak boleh negatif: `CHECK (stok >= 0)`; `total_dibayar <= total_tagihan`; `kuota_maks > 0` | FR-037, DR-003 | 
+| DBC-04 | Tabel `pasien`, `kunjungan`, dan `alergi_kondisi` tidak pernah dihapus fisik; penonaktifan memakai `is_active` | DR-004, FR-012 | 
+| DBC-05 | Nomor antrean unik per sesi lewat filtered unique index; NIK unik pada pasien | FR-003, FR-005 | 
+| DBC-06 | Harga bersifat append-only: baris lama hanya ditutup (`berlaku_sampai`), tidak pernah ditimpa | FSD-2.15 | 
+| DBC-07 | `audit_logs` bersifat append-only: `UPDATE`/`DELETE` ditolak trigger dan akun aplikasi tidak memiliki hak tersebut | DR-008 | 
+| DBC-08 | Kapasitas: struktur dan indeks harus mendukung $\ge 10.000$ profil pasien tanpa penurunan performa pencarian signifikan | NFR-013 | 
+
+## TSD Bagian 5 Stored Procedures, DML & DB Objects
+
+### 5.1 Stored Procedures (SP)
+
+#### `sp_buat_reservasi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Membuat pasien (bila baru) dan reservasi dalam satu transaksi atomik dengan penguncian kuota sesi sehingga dua permintaan serentak tidak melampaui kuota. | 
+| Parameter IN | `@nik CHAR(16)`, `@nama NVARCHAR(100)`, `@tgl_lahir DATE`, `@alamat NVARCHAR(255)`, `@no_telepon VARCHAR(16)`, `@pasien_id UNIQUEIDENTIFIER NULL`, `@sesi_id`, `@layanan_id`, `@metode VARCHAR(14)`, `@user_id NULL`, `@override BIT = 0` | 
+| Parameter OUT | `@reservasi_id`, `@nomor_antrean SMALLINT`, `@estimasi_jam TIME(0)`, `@result VARCHAR(20)` (`SUCCESS` \| `KUOTA_PENUH` \| `NIK_SUDAH_ADA` \| `RESERVASI_GANDA`) | 
+| Logic / Pseudocode | 1. `SET XACT_ABORT ON; BEGIN TRY; BEGIN TRANSACTION`<br>2. Kunci sesi: `SELECT kuota_maks, durasi_per_pasien FROM sesi_praktik WITH (UPDLOCK, HOLDLOCK) WHERE sesi_id = @sesi_id`<br>3. Hitung reservasi aktif (`status <> 'DIBATALKAN'`); bila $\ge$ `kuota_maks` dan `@override = 0` $\rightarrow$ `@result = 'KUOTA_PENUH'`, `ROLLBACK`, `RETURN`<br>4. Bila `@pasien_id` NULL: cek NIK; sudah ada $\rightarrow$ `'NIK_SUDAH_ADA'`, `ROLLBACK`; bila belum $\rightarrow$ `INSERT pasien`<br>5. Cek reservasi aktif pasien pada sesi yang sama; ada $\rightarrow$ `'RESERVASI_GANDA'`, `ROLLBACK`<br>6. `nomor_antrean = ISNULL(MAX(nomor_antrean),0) + 1` pada sesi; `estimasi_jam = dbo.fn_hitung_estimasi_jam(@sesi_id, nomor)`<br>7. `INSERT reservasi` (`status = 'MENUNGGU'`, `metode_daftar = @metode`); `COMMIT`; `@result = 'SUCCESS'`<br>8. `CATCH: ROLLBACK; THROW` | 
+| Dipanggil oleh | `POST /api/v1/public/reservasi`<br>`POST /api/v1/pasien/walk-in` | 
+| Fungsi FSD | FSD-2.5, FSD-2.6 | 
+
+#### `sp_reschedule_reservasi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Membatalkan atau memindahkan reservasi dan menyusun ulang nomor antrean serta estimasi jam sesi terdampak. | 
+| Parameter IN | `@reservasi_id`, `@sesi_baru UNIQUEIDENTIFIER NULL` (`NULL` = batal), `@alasan NVARCHAR(255)`, `@user_id` | 
+| Parameter OUT | `@result VARCHAR(20)` (`SUCCESS` \| `KUOTA_PENUH` \| `STATUS_TERKUNCI`), `@nomor_baru SMALLINT`, `@estimasi_baru TIME(0)` | 
+| Logic / Pseudocode | 1. `BEGIN TRANSACTION`; kunci reservasi dan sesi terkait (`UPDLOCK`)<br>2. Bila status `DIPANGGIL`/`SELESAI` $\rightarrow$ `'STATUS_TERKUNCI'`, `ROLLBACK`<br>3. Batal: set status `'DIBATALKAN'`. Pindah: cek kuota sesi baru (`'KUOTA_PENUH'` bila penuh), set `sesi_id` baru dengan nomor = `MAX + 1`<br>4. Susun ulang sesi asal (`status <> 'DIBATALKAN'`) dua tahap agar tidak bentrok indeks unik: tahap 1 nomor + 1000, tahap 2 nomor = `ROW_NUMBER() OVER (ORDER BY nomor sebelumnya)`<br>5. Perbarui `estimasi_jam` seluruh reservasi terdampak dengan `fn_hitung_estimasi_jam`<br>6. `INSERT log_notifikasi` jenis `'PERUBAHAN'`; `COMMIT` | 
+| Dipanggil oleh | `PATCH /api/v1/reservasi/{id}/jadwal`<br>`PATCH /api/v1/reservasi/{id}/batal` | 
+| Fungsi FSD | FSD-2.7 | 
+
+#### `sp_simpan_kunjungan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Menyimpan kunjungan, resep, pengurangan stok, dan tagihan secara atomik; menolak resep yang bertentangan dengan alergi. | 
+| Parameter IN | `@pasien_id`, `@bidan_id`, `@reservasi_id NULL`, `@layanan_id`, `@keluhan`, `@pemeriksaan_fisik`, `@diagnosis`, `@tindakan`, `@koreksi_dari_id NULL`, `@resep tvp_resep READONLY` (`item_id`, `jumlah`, `aturan_pakai`), `@override_alergi BIT = 0` | 
+| Parameter OUT | `@kunjungan_id`, `@tagihan_id`, `@result VARCHAR(15)` (`SUCCESS` \| `ALERGI` \| `STOK_KURANG`) | 
+| Logic / Pseudocode | 1. `BEGIN TRANSACTION`<br>2. Untuk tiap item resep: bila `dbo.fn_cek_alergi(@pasien_id, item_id) = 1` dan `@override_alergi = 0` $\rightarrow$ `'ALERGI'`, `ROLLBACK`<br>3. `INSERT kunjungan`; `INSERT resep_item` dari `@resep`<br>4. Untuk tiap item: `UPDATE item_inventaris SET stok = stok - jumlah WHERE item_id = x AND stok >= jumlah`; `@@ROWCOUNT = 0` $\rightarrow$ `'STOK_KURANG'`, `ROLLBACK`<br>5. `INSERT riwayat_stok` (jenis `'PAKAI'`, `kunjungan_id`)<br>6. `INSERT tagihan`; `INSERT tagihan_rincian` untuk layanan dan item dengan `harga_satuan = dbo.fn_harga_berlaku(tipe, id, tanggal_kunjungan)`; `UPDATE total_tagihan`<br>7. `UPDATE reservasi SET status = 'SELESAI'` (bila ada); `COMMIT` | 
+| Dipanggil oleh | `POST /api/v1/pasien/{id}/kunjungan` | 
+| Fungsi FSD | FSD-2.9, FSD-2.10 | 
+
+#### `sp_catat_pembayaran`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Mencatat pembayaran penuh/sebagian dan memperbarui status tagihan secara atomik. | 
+| Parameter IN | `@tagihan_id`, `@jumlah DECIMAL(14,2)`, `@jalur VARCHAR(8)`, `@user_id` | 
+| Parameter OUT | `@status VARCHAR(11)`, `@sisa DECIMAL(14,2)`, `@result VARCHAR(20)` (`SUCCESS` \| `MELEBIHI_SISA` \| `TAGIHAN_TIDAK_ADA`) | 
+| Logic / Pseudocode | 1. `BEGIN TRANSACTION`; `SELECT tagihan WITH (UPDLOCK)`; tidak ada $\rightarrow$ `'TAGIHAN_TIDAK_ADA'`<br>2. `sisa = total_tagihan - total_dibayar`; `@jumlah > sisa` $\rightarrow$ `'MELEBIHI_SISA'`, `ROLLBACK`<br>3. `INSERT pembayaran`<br>4. `UPDATE tagihan SET total_dibayar += @jumlah, status = CASE WHEN total_dibayar + @jumlah = total_tagihan THEN 'LUNAS' ELSE 'BELUM_LUNAS' END`<br>5. `COMMIT`; kembalikan status dan sisa | 
+| Dipanggil oleh | `POST /api/v1/tagihan/{id}/pembayaran` | 
+| Fungsi FSD | FSD-2.12 | 
+
+#### `sp_restock_item`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Menambah stok item dan mencatat riwayatnya. | 
+| Parameter IN | `@item_id`, `@jumlah DECIMAL(10,2)`, `@harga_beli DECIMAL(12,2) NULL`, `@tgl_kedaluwarsa DATE NULL`, `@user_id` | 
+| Parameter OUT | `@stok_baru DECIMAL(10,2)`, `@result VARCHAR(15)` (`SUCCESS` \| `ITEM_TIDAK_ADA` \| `JUMLAH_INVALID`) | 
+| Logic / Pseudocode | 1. Validasi `@jumlah > 0` (`'JUMLAH_INVALID'`)<br>2. `BEGIN TRANSACTION`; `UPDATE item_inventaris SET stok = stok + @jumlah, tgl_kedaluwarsa = ISNULL(@tgl_kedaluwarsa, tgl_kedaluwarsa)`; tidak ada baris $\rightarrow$ `'ITEM_TIDAK_ADA'`<br>3. `INSERT riwayat_stok` (jenis `'RESTOCK'`, `harga_beli`, `user_id`); `COMMIT` | 
+| Dipanggil oleh | `POST /api/v1/inventaris/{id}/restock` | 
+| Fungsi FSD | FSD-2.14 | 
+
+#### `sp_ubah_harga`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Deskripsi | Mengubah harga dengan menutup harga lama dan membuat baris harga baru (riwayat tidak pernah ditimpa). | 
+| Parameter IN | `@ref_tipe VARCHAR(8)`, `@ref_id`, `@harga DECIMAL(12,2)`, `@berlaku_dari DATE`, `@alasan NVARCHAR(255)`, `@user_id` | 
+| Parameter OUT | `@harga_id`, `@result VARCHAR(20)` (`SUCCESS` \| `HARGA_INVALID` \| `TANGGAL_INVALID` \| `REF_TIDAK_ADA`) | 
+| Logic / Pseudocode | 1. Validasi `@harga > 0` (`'HARGA_INVALID'`) dan referensi item/layanan ada (`'REF_TIDAK_ADA'`)<br>2. `BEGIN TRANSACTION`; ambil harga aktif (`berlaku_sampai IS NULL`) `WITH (UPDLOCK)`<br>3. `@berlaku_dari` harus $\ge$ hari ini dan $>$ `berlaku_dari` harga aktif, bila tidak $\rightarrow$ `'TANGGAL_INVALID'`<br>4. `UPDATE harga aktif SET berlaku_sampai = DATEADD(DAY, -1, @berlaku_dari)`<br>5. `INSERT harga baru` (`berlaku_sampai NULL`, `alasan`, `diubah_oleh`); `COMMIT` | 
+| Dipanggil oleh | `PUT /api/v1/harga/{ref_tipe}/{ref_id}` | 
+| Fungsi FSD | FSD-2.15 | 
+
+### 5.2 Database Functions
+
+#### `fn_hitung_estimasi_jam`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Parameter IN | `@sesi_id UNIQUEIDENTIFIER`, `@nomor SMALLINT` | 
+| Returns | `TIME(0)` | 
+| Formula / Logic | `DATEADD(MINUTE, (@nomor - 1) * durasi_per_pasien, jam_mulai)` dari `sesi_praktik` (FR-006) | 
+| Digunakan di | `POST /api/v1/public/reservasi`<br>`POST /api/v1/pasien/walk-in`<br>`PATCH /api/v1/reservasi/{id}/jadwal`<br>`PATCH /api/v1/reservasi/{id}/batal` | 
+
+#### `fn_status_stok`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Parameter IN | `@stok DECIMAL`, `@stok_min DECIMAL`, `@tgl_exp DATE` | 
+| Returns | `VARCHAR(24)` | 
+| Formula / Logic | `'KEDALUWARSA'` bila `@tgl_exp < hari ini`; `'MENDEKATI_KEDALUWARSA'` bila `@tgl_exp <= DATEADD(MONTH, 3, hari ini)`; `'MENIPIS'` bila `@stok < @stok_min`; selain itu `'AMAN'` (FR-033, FR-034) | 
+| Digunakan di | `POST /api/v1/inventaris/list` | 
+
+#### `fn_harga_berlaku`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Parameter IN | `@ref_tipe VARCHAR(8)`, `@ref_id UNIQUEIDENTIFIER`, `@tanggal DATE` | 
+| Returns | `DECIMAL(12,2)` | 
+| Formula / Logic | `TOP 1 harga` pada `riwayat_harga` dengan `berlaku_dari <= @tanggal` dan (`berlaku_sampai IS NULL` atau `>= @tanggal`), urut `berlaku_dari DESC` | 
+| Digunakan di | `POST /api/v1/pasien/{id}/kunjungan`<br>`POST /api/v1/harga/list` | 
+
+#### `fn_cek_alergi`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Parameter IN | `@pasien_id UNIQUEIDENTIFIER`, `@item_id UNIQUEIDENTIFIER` | 
+| Returns | `BIT` | 
+| Formula / Logic | `1` bila ada `alergi_kondisi` aktif kategori `ALERGI_OBAT` milik pasien dengan `item_id` sama atau nama alergi sama dengan nama item (tidak peka huruf besar/kecil); selain itu `0` (FR-022) | 
+| Digunakan di | `POST /api/v1/pasien/{id}/kunjungan` | 
+
+### 5.3 Views
+
+#### `v_antrean_harian`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Daftar antrean per sesi | 
+| Tabel Sumber | `reservasi JOIN pasien JOIN layanan JOIN sesi_praktik` | 
+| Kolom Output | `tanggal`, `nomor_antrean`, `nama`, `layanan`, `estimasi_jam`, `status`, `metode_daftar` | 
+| Digunakan oleh | `POST /api/v1/reservasi/list` | 
+
+#### `v_tagihan_belum_lunas`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Pengingat penagihan | 
+| Tabel Sumber | `tagihan JOIN kunjungan JOIN pasien WHERE status = 'BELUM_LUNAS'` | 
+| Kolom Output | `tagihan_id`, `nama`, `tanggal_kunjungan`, `total_tagihan`, `total_dibayar`, `sisa` | 
+| Digunakan oleh | `POST /api/v1/tagihan/list` | 
+
+#### `v_rekap_pendapatan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Rekap pendapatan harian/bulanan | 
+| Tabel Sumber | `pembayaran JOIN tagihan` | 
+| Kolom Output | `tanggal`, `bulan`, `jalur`, `SUM(jumlah) AS total`, `COUNT(*) AS transaksi` | 
+| Digunakan oleh | `POST /api/v1/keuangan/rekap/list` | 
+
+#### `v_inventaris_status`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Daftar item beserta status stok | 
+| Tabel Sumber | `item_inventaris + dbo.fn_status_stok()` | 
+| Kolom Output | `item_id`, `nama`, `kategori`, `stok`, `stok_minimum`, `tgl_kedaluwarsa`, `status` | 
+| Digunakan oleh | `POST /api/v1/inventaris/list` | 
+
+#### `v_harga_berlaku`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Harga yang sedang berlaku | 
+| Tabel Sumber | `riwayat_harga LEFT JOIN item_inventaris LEFT JOIN layanan WHERE berlaku_sampai IS NULL` | 
+| Kolom Output | `ref_tipe`, `nama`, `harga`, `berlaku_dari` | 
+| Digunakan oleh | `POST /api/v1/harga/list` | 
+
+#### `v_rekap_kunjungan_harian`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Ringkasan kunjungan dan pendapatan | 
+| Tabel Sumber | `kunjungan LEFT JOIN tagihan` | 
+| Kolom Output | `tanggal`, `jumlah_kunjungan`, `total_tagihan` | 
+| Digunakan oleh | `POST /api/v1/laporan/ringkasan/list`<br>`POST /api/v1/laporan/export` | 
+
+#### `v_tren_layanan`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Tren layanan/diagnosis terbanyak | 
+| Tabel Sumber | `kunjungan JOIN layanan` | 
+| Kolom Output | `periode`, `layanan`, `diagnosis`, `jumlah` | 
+| Digunakan oleh | `POST /api/v1/laporan/tren-layanan/list` | 
+
+#### `v_jam_tersibuk`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Jam kunjungan tersibuk 30 hari terakhir | 
+| Tabel Sumber | `reservasi JOIN sesi_praktik WHERE tanggal >= hari ini - 30` | 
+| Kolom Output | `jam`, `jumlah` | 
+| Digunakan oleh | `POST /api/v1/laporan/jam-tersibuk/list` | 
+
+#### `v_penjualan_item_periode`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Dasar analisis efek volume vs harga | 
+| Tabel Sumber | `tagihan_rincian JOIN tagihan JOIN kunjungan` | 
+| Kolom Output | `periode`, `item/layanan`, `SUM(qty) AS qty`, rata-rata `harga_satuan`, `SUM(subtotal)` | 
+| Digunakan oleh | `POST /api/v1/laporan/perbandingan/list` | 
+
+#### `v_audit_log_detail`
+
+| Field | Detail | 
+| ----- | ----- | 
+| Tujuan | Tampilan audit log terbaca | 
+| Tabel Sumber | `audit_logs LEFT JOIN users` | 
+| Kolom Output | `log_id`, `created_at`, `username`, `aksi`, `entitas`, `entitas_id`, `nilai_lama`, `nilai_baru`, `ip_address` | 
+| Digunakan oleh | `POST /api/v1/audit-logs/list` | 
+
+#### `v_sesi_sisa_kuota`
+
+| Item | Isi | 
+| ----- | ----- | 
+| Tujuan | Menampilkan sesi praktik beserta jumlah reservasi aktif dan sisa kuota | 
+| Tabel Sumber | `sesi_praktik LEFT JOIN reservasi (status <> 'DIBATALKAN')`, `GROUP BY sesi` | 
+| Kolom Output | `sesi_id`, `tanggal`, `jam_mulai`, `jam_selesai`, `kuota_maks`, `durasi_per_pasien`, `jumlah_reservasi_aktif`, `sisa_kuota` (`= kuota_maks - jumlah_reservasi_aktif`), `is_active` | 
+| Digunakan oleh | `POST /api/v1/public/sesi/list`; `POST /api/v1/sesi/list` | 
+
+#### `v_profil_rme`
+
+| Item | Isi | 
+| ----- | ----- | 
+| Tujuan | Menyatukan identitas pasien dan penanda red-flag untuk halaman profil Bidan | 
+| Tabel Sumber | `pasien LEFT JOIN alergi_kondisi (is_active = 1)`, `GROUP BY pasien` | 
+| Kolom Output | `pasien_id`, `nik`, `nama`, `tgl_lahir`, `no_telepon`, `ada_red_flag`, `jumlah_alergi_kondisi_aktif`, `kategori_red_flag` | 
+| Digunakan oleh | `POST /api/v1/pasien/{id}/rme/detail` (riwayat kunjungan dibaca terpisah dari tabel `kunjungan`, terbaru lebih dulu) | 
+
+#### `v_tagihan_detail`
+
+| Item | Isi | 
+| ----- | ----- | 
+| Tujuan | Menampilkan rincian satu tagihan beserta total, jumlah dibayar, dan sisa | 
+| Tabel Sumber | `tagihan JOIN tagihan_rincian LEFT JOIN item_inventaris LEFT JOIN layanan` | 
+| Kolom Output | `tagihan_id`, `kunjungan_id`, `tipe_item` (`ITEM`/`LAYANAN`), `nama_item`, `qty`, `harga_satuan`, `subtotal`, `total_tagihan`, `total_dibayar`, `sisa` (`= total_tagihan - total_dibayar`), `status` | 
+| Digunakan oleh | `POST /api/v1/kunjungan/{id}/tagihan/detail` | 
+
+#### `v_riwayat_stok_item`
+
+| Item | Isi | 
+| ----- | ----- | 
+| Tujuan | Menampilkan riwayat restock dan pemakaian satu item beserta petugas dan kunjungan terkait | 
+| Tabel Sumber | `riwayat_stok JOIN item_inventaris LEFT JOIN users LEFT JOIN kunjungan` | 
+| Kolom Output | `riwayat_id`, `item_id`, `nama_item`, `jenis`, `jumlah`, `harga_beli`, `tanggal`, `username`, `kunjungan_id` | 
+| Digunakan oleh | `POST /api/v1/inventaris/{id}/riwayat/list` | 
+
+### 5.4 Triggers (Audit Log Perubahan Data)
+
+Seluruh perubahan data pada tabel bisnis dicatat otomatis ke `audit_logs` oleh trigger sehingga tidak dapat dilewati meskipun kode aplikasi memiliki bug. Pelaku dan IP diambil dari `SESSION_CONTEXT` yang disetel middleware pada setiap request.
+
+| Trigger | Tabel | Event | Aksi Tercatat | Fungsi FSD | 
+| ----- | ----- | ----- | ----- | ----- | 
+| `trg_audit_users` | `users` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.1, 2.3 | 
+| `trg_audit_pasien` | `pasien` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.5, 2.6 | 
+| `trg_audit_sesi_praktik` | `sesi_praktik` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.7 | 
+| `trg_audit_layanan` | `layanan` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru |  | 
+| `trg_audit_reservasi` | `reservasi` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.5, 2.6, 2.7, 2.9 | 
+| `trg_audit_kunjungan` | `kunjungan` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.9 | 
+| `trg_audit_resep_item` | `resep_item` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.9 | 
+| `trg_audit_alergi_kondisi` | `alergi_kondisi` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.10 | 
+| `trg_audit_item_inventaris` | `item_inventaris` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.9, 2.14 | 
+| `trg_audit_riwayat_stok` | `riwayat_stok` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.9, 2.14 | 
+| `trg_audit_riwayat_harga` | `riwayat_harga` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.15 | 
+| `trg_audit_tagihan` | `tagihan` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.9, 2.12 | 
+| `trg_audit_tagihan_rincian` | `tagihan_rincian` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.9 | 
+| `trg_audit_pembayaran` | `pembayaran` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.12 | 
+| `trg_audit_konten_publik` | `konten_publik` | `AFTER INSERT, UPDATE, DELETE` | `INSERT` / `UPDATE` / `DELETE` + nilai lama + nilai baru | 2.17 | 
+| `trg_audit_logs_immutable` | `audit_logs` | `INSTEAD OF UPDATE, DELETE` | Menolak perubahan (`RAISERROR 51000`) | 2.19 | 
+
+Contoh implementasi trigger audit (pola yang sama untuk semua tabel di atas):
+
+```sql
+CREATE OR ALTER TRIGGER dbo.trg_audit_pasien ON dbo.pasien
+AFTER INSERT, UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @uid UNIQUEIDENTIFIER =
+        TRY_CAST(SESSION_CONTEXT(N'user_id') AS UNIQUEIDENTIFIER),
+    @ip VARCHAR(45)
+        = CAST(SESSION_CONTEXT(N'ip') AS VARCHAR(45)),
+    @aksi VARCHAR(10) = CASE WHEN EXISTS(SELECT 1 FROM inserted) AND
+        EXISTS(SELECT 1 FROM deleted) THEN 'UPDATE'
+        WHEN EXISTS(SELECT 1 FROM inserted) THEN 'INSERT'
+        ELSE 'DELETE' END;
+    INSERT INTO dbo.audit_logs (user_id, user_ref, aksi, entitas, entitas_id, nilai_lama,
+        nilai_baru, ip_address)
+    SELECT @uid, (SELECT username FROM dbo.users WHERE user_id = @uid), @aksi,
+        'pasien',
+        CAST(COALESCE(i.pasien_id, d.pasien_id) AS VARCHAR(40)),
+        (SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+        (SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), @ip
+    FROM inserted i FULL OUTER JOIN deleted d ON i.pasien_id = d.pasien_id;
+END;
+
+CREATE OR ALTER TRIGGER dbo.trg_audit_logs_immutable ON dbo.audit_logs
+INSTEAD OF UPDATE, DELETE AS
+BEGIN
+    RAISERROR('audit_logs bersifat append-only', 16, 1);
+END;
 ```
 
-- **1.2 Konfigurasi CORS Whitelist Lintas Origin di Backend:** Middleware `cors()` pada `apps/backend/src/app.js` wajib membaca daftar origin Vercel dari variabel lingkungan `ALLOWED_ORIGINS` dan mengizinkan custom header `X-Client-App` serta `Authorization`:
-
-```javascript
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
-  .split(',').map((o) => o.trim()).filter(Boolean);
-
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error('Not allowed by CORS'));
-  },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-App'],
-  credentials: true,
-}));
-```
-
-#### Tahap 2 — Deployment 2 Aplikasi Frontend ke Vercel (Monorepo)
-
-Satu repositori GitHub monorepo di-import sebanyak 2 kali pada dashboard Vercel untuk membentuk dua proyek terpisah:
-
-| Parameter Vercel | Project 1: Frontend Bidan (MK RSI) | Project 2: Frontend Rumah Sakit (MK Basis Data) |
-| :--- | :--- | :--- |
-| **Git Repository** | Repositori GitHub Monorepo yang sama | Repositori GitHub Monorepo yang sama |
-| **Root Directory** | `apps/fe-bidan` | `apps/fe-rs` |
-| **Framework Preset** | Vite | Vite |
-| **Build Command** | `npm run build` | `npm run build` |
-| **Output Directory** | `dist` | `dist` |
-| **Environment Variable** | `VITE_API_URL = https://api.[domain].id/api/v1` | `VITE_API_URL = https://api.[domain].id/api/v1` |
-| **Custom Domain** | `bidan.[domain].id` | `rs.[domain].id` |
-
-#### Tahap 3 — Deployment Backend & SQL Server 2025 di Server VPS
-
-- **3.1 Setup Database SQL Server 2025:** Instal SQL Server 2025 pada Server VPS dengan port 1433 hanya terbuka untuk localhost/privat (diblokir dari publik di firewall). Buat database `MiniWorldRS` dan jalankan 6 skrip SQL berurutan: `03_ddl_schema_gabungan.sql`, `04_ddl_ekstensi_bidan_v3.sql`, `05_functions_views.sql`, `06_stored_procedures.sql`, `07_audit_triggers.sql`, dan `08_seed_bidan_rs.sql` (yang sudah memuat akun demo untuk Superadmin, Admin Lokal, Dokter, Staff Perawat, Staff Resepsionis, dan Pasien).
-- **3.2 Instalasi Backend & PM2 Process Manager:** Clone repositori ke VPS, jalankan `npm install`, buat file `apps/backend/.env` berisi koneksi DB, `JWT_SECRET`, konfigurasi SMTP, `DEFAULT_UNIT_BIDAN_ID`, dan `ALLOWED_ORIGINS=https://bidan.[domain].id,https://rs.[domain].id`. Jalankan proses backend via PM2 (`pm2 start ecosystem.config.cjs && pm2 save`).
-- **3.3 Terminasi SSL/TLS Reverse Proxy (`https://api.[domain].id`):** Karena kedua frontend di Vercel otomatis berjalan di atas HTTPS, browser akan memblokir request ke backend HTTP (*Mixed Content Error*). Subdomain `api.[domain].id` wajib dipasang Reverse Proxy + SSL/TLS (port 443 -> `http://127.0.0.1:3000`) menggunakan IIS 10 + ARR + Win-ACME (Windows Server) atau Nginx + Certbot / Caddy (Linux).
-
-#### Tahap 4 — Pengaturan DNS Domain & Verifikasi Produksi
-
-| Type | Name / Host | Target / Value | Fungsi Routing |
-| :--- | :--- | :--- | :--- |
-| `CNAME` | `bidan` | `cname.vercel-dns.com` | Mengarahkan `https://bidan.[domain].id` ke Project 1 Vercel (`fe-bidan`) |
-| `CNAME` | `rs` | `cname.vercel-dns.com` | Mengarahkan `https://rs.[domain].id` ke Project 2 Vercel (`fe-rs`) |
-| `A` | `api` | `[IP_Publik_Server_VPS]` | Mengarahkan `https://api.[domain].id` ke Reverse Proxy Server VPS |
-
-**Checklist Verifikasi Pasca-Deploy:**
-1. Pastikan `https://api.[domain].id/api/v1/public/layanan/list` merespons JSON valid dengan sertifikat SSL aktif;
-2. Uji login menggunakan seluruh 6 profil akun (Superadmin, Admin Lokal, Dokter, Staff Perawat, Staff Resepsionis, dan Pasien) untuk memastikan middleware RBAC mengizinkan endpoint yang berhak dan menolak (`403 Forbidden`) akses di luar wewenang bisnis masing-masing;
-3. Tekan F5/refresh pada sub-rute React Router di kedua domain Vercel untuk memastikan aturan rewrite `vercel.json` bekerja tanpa 404.
-
----
-
-## TSD Bagian 3 — API Architecture & Matriks Role per Endpoint (126 Endpoints)
-
-### 3.1 RESTful Standards & Mekanisme Guard RBAC 5 Role
-
-- **Prefix API:** Base URL: `/api/v1/` (seluruh 126 endpoint memakai prefix ini, diakses dari Vercel melalui `https://api.[domain].id/api/v1/*`).
-- **Payload JWT RBAC:** Struktur Klaim JWT: Token JWT memuat `{ akun_id, staf_id, pasien_id, peran, sub_peran, unit_id }` di mana `peran` bernilai salah satu dari `['SUPERADMIN', 'ADMIN_LOKAL', 'DOKTER', 'STAFF', 'PASIEN']`, dan khusus `peran = 'STAFF'` disertai `sub_peran` bernilai `'PERAWAT'` atau `'RESEPSIONIS'`.
-- **Validasi Middleware:** Middleware `authorizeRoles(...allowedProfiles)`: Mengevaluasi kombinasi `peran` dan `sub_peran`. Jika tidak cocok, server mengembalikan HTTP `403 Forbidden` dengan kode error `ERR-AUTH-03`.
-- **Konteks Dual-FE:** Kompatibilitas v1.0 & Dual-FE: Header `X-Client-App` (`'BIDAN' | 'RS'`) menentukan filter default `unit_id`, dan route alias `/sesi/*` tetap aktif bagi FE Bidan.
-
-### 3.2 Complete Endpoint Index & Penjelasan Bisnis per Role (126 Endpoints)
-
-Tabel berikut memetakan seluruh 126 endpoint beserta role yang diizinkan dan alasan bisnis/klinis di balik pembatasan aksesnya:
-
-| No | Method | URL Endpoint | Role yang Diizinkan | Penjelasan Kebutuhan Bisnis & Alasan Otorisasi |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | `POST` | `/api/v1/auth/login` | Semua Role (Public) | Verifikasi kredensial & penerbitan JWT berisi `peran` & `sub_peran` untuk Superadmin, Admin Lokal, Dokter, Staff (Perawat/Resepsionis), maupun Pasien. |
-| 2 | `POST` | `/api/v1/auth/logout` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT` & `RESEPSIONIS`), `PASIEN` | Mengakhiri sesi aktif pengguna yang sedang login dan mencatat aktivitas logout ke `audit_log`. |
-| 3 | `POST` | `/api/v1/auth/refresh` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT` & `RESEPSIONIS`), `PASIEN` | Memperpanjang masa berlaku token JWT (*sliding window* 30 menit) selama pengguna masih aktif bekerja. |
-| 4 | `POST` | `/api/v1/auth/reset/request` | Semua Role (Public) | Mengirim kode OTP 6 digit ke email terdaftar ketika staf atau pasien lupa kata sandi. |
-| 5 | `POST` | `/api/v1/auth/reset/verify` | Semua Role (Public) | Memvalidasi OTP email dan memperbarui hash kata sandi baru secara aman. |
-| 6 | `POST` | `/api/v1/public/konten/list` | `PASIEN` (Publik & Portal) | Menampilkan profil fasilitas, informasi dokter/bidan, galeri, dan testimoni bagi calon pasien dan masyarakat umum. |
-| 7 | `POST` | `/api/v1/public/layanan/list` | `PASIEN` (Publik & Portal) | Menampilkan daftar layanan medis/kebidanan aktif beserta tarif dasar sebagai transparansi informasi sebelum reservasi. |
-| 8 | `POST` | `/api/v1/public/jadwal/list` | `PASIEN` (Publik & Portal) | Menampilkan jadwal praktik dan sisa kuota harian (v2.0) agar pasien dapat memilih waktu kunjungan yang tersedia. |
-| 8a | `POST` | `/api/v1/public/sesi/list` | `PASIEN` (Publik & Portal) | **[Alias TSD v1.0]** Menampilkan sesi praktik & sisa kuota bidan pada halaman pendaftaran publik FE Bidan. |
-| 9 | `POST` | `/api/v1/public/pasien/cek` | `PASIEN` (Publik & Portal) | Mengecek apakah NIK/No. RM sudah terdaftar sebagai pasien lama atau baru sebelum membuat reservasi online. |
-| 10 | `POST` | `/api/v1/public/reservasi` | `PASIEN` (Publik & Portal) | Memungkinkan pasien mendaftar antrean secara mandiri dari rumah dan menerima kode booking via email. |
-| 11 | `POST` | `/api/v1/pasien/identitas/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Pencarian identitas demografis pasien (tanpa membuka riwayat diagnosis RME) untuk keperluan pendaftaran, layanan klinis, dan administrasi. |
-| 12 | `POST` | `/api/v1/pasien/walk-in` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Pendaftaran pasien yang datang langsung ke meja pendaftaran (*front-office*) merupakan tugas utama Resepsionis. |
-| 13 | `POST` | `/api/v1/reservasi/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Monitoring antrean harian lintas unit: Resepsionis mengatur alur kedatangan, Perawat & Dokter memantau pasien siap periksa. |
-| 14 | `PATCH` | `/api/v1/reservasi/{id}/jadwal` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Penjadwalan ulang (*reschedule*) kunjungan pasien merupakan fungsi administrasi front-office oleh Resepsionis/Admin. |
-| 15 | `PATCH` | `/api/v1/reservasi/{id}/batal` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Pembatalan reservasi dan penataan ulang nomor antrean dikelola meja pendaftaran agar kuota dapat dialihkan. |
-| 16 | `POST` | `/api/v1/jadwal-praktik/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Melihat daftar jadwal praktik dokter/bidan untuk koordinasi layanan front-office maupun tim medis. |
-| 16a | `POST` | `/api/v1/sesi/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | **[Alias TSD v1.0]** Melihat daftar sesi praktik pada FE Bidan. |
-| 17 | `POST` | `/api/v1/jadwal-praktik` | `SUPERADMIN`, `ADMIN_LOKAL` | Pembukaan jadwal praktik baru dan penetapan kuota pasien merupakan kewenangan tata usaha/Admin Lokal & Superadmin. |
-| 17a | `POST` | `/api/v1/sesi` | `SUPERADMIN`, `ADMIN_LOKAL` | **[Alias TSD v1.0]** Pembuatan sesi praktik baru pada FE Bidan oleh Admin Lokal/Superadmin. |
-| 18 | `PATCH` | `/api/v1/jadwal-praktik/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Perubahan jam praktik, kuota, atau penonaktifan jadwal dikendalikan Admin Lokal/Superadmin. |
-| 18a | `PATCH` | `/api/v1/sesi/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | **[Alias TSD v1.0]** Pembaruan status/kuota sesi praktik pada FE Bidan oleh Admin Lokal/Superadmin. |
-| 19 | `PATCH` | `/api/v1/reservasi/{id}/status` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Resepsionis memanggil pasien ke loket registrasi; Perawat & Dokter memanggil pasien masuk ruang periksa dan menandai selesai. |
-| 20 | `POST` | `/api/v1/pasien/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pencarian pasien disertai indikator peringatan medis (*red-flag*); dibatasi hanya untuk tenaga klinis demi kerahasiaan medis. |
-| 21 | `POST` | `/api/v1/pasien/{id}/rme/detail` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Akses penuh profil klinis & riwayat RME pasien. Resepsionis & Admin Lokal diblokir untuk menjaga kerahasiaan rekam medis. |
-| 22 | `POST` | `/api/v1/pasien/{id}/alergi` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Perawat mencatat temuan alergi obat saat skrining awal; Dokter memvalidasi dan menambahkan kondisi risiko tinggi. |
-| 23 | `PATCH` | `/api/v1/alergi/{id}` | `SUPERADMIN`, `DOKTER` | Perubahan status klinis atau penonaktifan riwayat alergi/risiko tinggi memerlukan pertimbangan medis Dokter. |
-| 24 | `POST` | `/api/v1/pasien/{id}/red-flag/konfirmasi` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Konfirmasi wajib sebelum tindakan medis bahwa tenaga klinis telah membaca peringatan alergi/risiko tinggi pasien. |
-| 25 | `POST` | `/api/v1/pasien/{id}/kunjungan` | `SUPERADMIN`, `DOKTER` | Penetapan diagnosis akhir (ICD-10), tindakan medis, dan peresepan obat merupakan kewenangan eksklusif Dokter. |
-| 26 | `PATCH` | `/api/v1/kunjungan/{id}/catatan` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Catatan perkembangan terintegrasi (CPPT *append-only*): Perawat mencatat asuhan keperawatan, Dokter mencatat evaluasi medis. |
-| 27 | `POST` | `/api/v1/pasien/{id}/rme/export` | `SUPERADMIN`, `DOKTER` | Penerbitan dokumen resume medis PDF resmi untuk rujukan atau kebutuhan pasien disahkan oleh Dokter. |
-| 28 | `POST` | `/api/v1/pasien/{id}/kehamilan/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Membaca riwayat obstetri/kehamilan ibu untuk pemantauan antenatal terpadu oleh Dokter & Perawat/Bidan pelaksana. |
-| 29 | `POST` | `/api/v1/pasien/{id}/kehamilan` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Registrasi episode kehamilan baru dan kalkulasi HPL saat kunjungan pertama ibu hamil. |
-| 30 | `POST` | `/api/v1/kehamilan/{id}/anc/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat grafik dan riwayat pemeriksaan Antenatal Care (ANC) pasien. |
-| 31 | `POST` | `/api/v1/kehamilan/{id}/anc` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pencatatan pemeriksaan kehamilan rutin (tinggi fundus, DJJ, tekanan darah, status gizi) oleh Dokter/Perawat KIA. |
-| 32 | `POST` | `/api/v1/kehamilan/{id}/persalinan` | `SUPERADMIN`, `DOKTER` | Pencatatan tindakan persalinan dan komplikasi intrapartum dipimpin oleh penolong persalinan utama (Dokter/Bidan Koordinator). |
-| 33 | `POST` | `/api/v1/persalinan/{id}/bayi` | `SUPERADMIN`, `DOKTER` | Pencatatan kelahiran bayi baru lahir (APGAR, berat/panjang lahir) sekaligus pembuatan No. RM bayi secara otomatis. |
-| 34 | `POST` | `/api/v1/pasien/{id}/imunisasi/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat riwayat dan jadwal imunisasi anak/ibu. |
-| 35 | `POST` | `/api/v1/pasien/{id}/imunisasi` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pemberian suntikan imunisasi dan pencatatan nomor batch vaksin merupakan tugas rutin Perawat/Bidan KIA & Dokter. |
-| 36 | `POST` | `/api/v1/pasien/{id}/kb/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat riwayat penggunaan kontrasepsi dan tanggal jatuh tempo kontrol KB. |
-| 37 | `POST` | `/api/v1/pasien/{id}/kb` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pencatatan pelayanan KB (suntik, pil, IUD, implan) dan penjadwalan pengingat kontrol H-1 otomatis. |
-| 38 | `POST` | `/api/v1/kunjungan/{id}/tagihan/detail` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Resepsionis (fungsi kasir) memeriksa rincian biaya tindakan dan obat untuk ditagihkan kepada pasien saat kepulangan. |
-| 39 | `POST` | `/api/v1/tagihan/{id}/pembayaran` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Penerimaan pembayaran tunai/non-tunai dan penerbitan kwitansi lunas merupakan tugas utama Resepsionis sebagai kasir. |
-| 40 | `POST` | `/api/v1/tagihan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Pemantauan daftar tagihan belum lunas dan riwayat transaksi kasir harian. |
-| 41 | `POST` | `/api/v1/keuangan/rekap/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Resepsionis melakukan tutup kas (*closing shift* harian); Admin Lokal & Superadmin memantau rekapitulasi pendapatan bulanan. |
-| 42 | `POST` | `/api/v1/inventaris/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat stok obat dan BHP praktik bidan agar dokter/perawat mengetahui ketersediaan sebelum meresepkan. |
-| 43 | `POST` | `/api/v1/inventaris` | `SUPERADMIN`, `ADMIN_LOKAL` | Penambahan item inventaris baru ke katalog klinik merupakan tugas administrasi logistik oleh Admin Lokal/Superadmin. |
-| 44 | `PATCH` | `/api/v1/inventaris/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Pembaruan satuan, batas stok minimum, atau status aktif item inventaris dikelola Admin Lokal. |
-| 45 | `POST` | `/api/v1/inventaris/{id}/restock` | `SUPERADMIN`, `ADMIN_LOKAL` | Pencatatan barang masuk dari pemasok (*restock*) dikendalikan Admin Lokal agar terpisah dari pemakaian klinis. |
-| 46 | `POST` | `/api/v1/inventaris/{id}/riwayat/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Audit kartu stok (masuk/keluar) untuk mencegah selisih fisik inventaris. |
-| 47 | `POST` | `/api/v1/obat/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`) | Katalog master obat & alkes RS; diakses Dokter saat meresepkan dan Perawat/Admin untuk pengelolaan farmasi. |
-| 48 | `POST` | `/api/v1/obat` | `SUPERADMIN`, `ADMIN_LOKAL` | Registrasi master obat baru ke dalam formularium RS dikendalikan Admin Lokal & Superadmin. |
-| 49 | `PATCH` | `/api/v1/obat/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Pembaruan spesifikasi master obat dan stok minimum RS. |
-| 50 | `POST` | `/api/v1/obat/{id}/batch/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`) | Pemantauan tanggal kedaluwarsa dan urutan FEFO setiap batch obat. |
-| 51 | `POST` | `/api/v1/obat/{id}/batch` | `SUPERADMIN`, `ADMIN_LOKAL` | Penerimaan batch obat baru dari distributor ke gudang utama RS merupakan wewenang logistik Admin Lokal. |
-| 52 | `POST` | `/api/v1/gudang/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`) | Melihat daftar gudang utama dan depo farmasi rawat jalan/inap. |
-| 53 | `POST` | `/api/v1/gudang/{id}/stok/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`) | Cek ketersediaan stok per depo farmasi sebelum penyiapan obat pasien. |
-| 54 | `POST` | `/api/v1/resep/{id}/pengeluaran` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`) | Penyiapan dan penyerahan obat resep pasien berdasarkan metode FEFO dilaksanakan oleh staf klinis (Perawat) / Admin Farmasi. |
-| 55 | `POST` | `/api/v1/rawat-inap/tempat-tidur/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Monitoring okupansi tempat tidur: Resepsionis perlu melihat bed kosong saat admisi, Perawat & Dokter memantau pasien bangsal. |
-| 56 | `POST` | `/api/v1/kunjungan/{id}/rawat-inap` | `SUPERADMIN`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Registrasi masuk rawat inap (admisi) dan alokasi bed dilakukan oleh Resepsionis admisi atau Perawat jaga bangsal. |
-| 57 | `PATCH` | `/api/v1/rawat-inap/{id}/pindah` | `SUPERADMIN`, `STAFF` (`PERAWAT`) | Mutasi/pindah kamar atau kelas perawatan pasien dilakukan oleh Perawat bangsal sesuai kondisi klinis. |
-| 57a | `PATCH` | `/api/v1/rawat-inap/{id}/pulang` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Dokter memberikan persetujuan medis pulang (*discharge*), sedangkan Perawat menyelesaikan administrasi pelepasan bed. |
-| 58 | `POST` | `/api/v1/kunjungan/{id}/visite` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pencatatan visite dokter penanggung jawab (DPJP) dan observasi harian Perawat bangsal. |
-| 59 | `POST` | `/api/v1/kunjungan/{id}/triase` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Penilaian kegawatdaruratan IGD (Level P1–P5) dilakukan segera oleh Perawat triase atau Dokter jaga IGD. |
-| 60 | `POST` | `/api/v1/igd/antrean/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Daftar pasien IGD terurut tingkat kegawatan triase untuk prioritas penanganan medis. |
-| 61 | `POST` | `/api/v1/operasi/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat jadwal penggunaan kamar operasi (OK) untuk koordinasi tim bedah dan persiapan ruangan. |
-| 62 | `POST` | `/api/v1/kunjungan/{id}/operasi` | `SUPERADMIN`, `DOKTER` | Penjadwalan tindakan pembedahan dan validasi bentrok ruang OK ditetapkan oleh Dokter operator. |
-| 63 | `PATCH` | `/api/v1/operasi/{id}` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Dokter mengisi laporan operasi & waktu aktual pembedahan; Perawat OK memperbarui status kesiapan/selesai tindakan. |
-| 64 | `POST` | `/api/v1/kunjungan/{id}/order-penunjang` | `SUPERADMIN`, `DOKTER` | Permintaan pemeriksaan laboratorium atau radiologi wajib berdasarkan indikasi medis dari Dokter. |
-| 65 | `POST` | `/api/v1/order/{id}/hasil-lab` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Penginputan nilai parameter hasil pemeriksaan laboratorium dilakukan oleh staf klinis/penunjang (Perawat/Dokter). |
-| 66 | `POST` | `/api/v1/order/{id}/hasil-radiologi` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Penginputan berkas citra dan ekspertise/kesan radiologi oleh Dokter/staf klinis penunjang. |
-| 67 | `POST` | `/api/v1/kunjungan/{id}/order/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat status pengerjaan dan hasil pemeriksaan penunjang pasien. |
-| 68 | `POST` | `/api/v1/ambulans/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Melihat kesiapan armada ambulans dan status masa berlaku KIR untuk rujukan darurat maupun penjemputan. |
-| 68a | `POST` | `/api/v1/ambulans` | `SUPERADMIN`, `ADMIN_LOKAL` | Pendaftaran armada ambulans baru milik fasilitas dikelola oleh Admin Lokal & Superadmin. |
-| 69 | `POST` | `/api/v1/ambulans/{id}/perjalanan` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Pencatatan penugasan jalan ambulans (tujuan, jam berangkat/kembali, KM) dikelola meja informasi/Resepsionis & Admin. |
-| 70 | `POST` | `/api/v1/ambulans/perjalanan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Monitoring log penggunaan armada ambulans dan perhitungan jarak tempuh operasional. |
-| 71 | `POST` | `/api/v1/harga/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`RESEPSIONIS`) | Melihat daftar tarif layanan dan harga obat yang sedang berlaku untuk informasi pasien & penagihan kasir. |
-| 72 | `PUT` | `/api/v1/harga/{ref_tipe}/{ref_id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Perubahan tarif layanan/obat (*append-only*) dibatasi hanya untuk pemegang otoritas manajemen (Admin Lokal & Superadmin). |
-| 73 | `POST` | `/api/v1/harga/{ref_tipe}/{ref_id}/riwayat/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Audit historis perubahan tarif dari waktu ke waktu. |
-| 74 | `POST` | `/api/v1/laporan/ringkasan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER` | Dashboard eksekutif (jumlah kunjungan, pendapatan, BOR rawat inap) untuk evaluasi pimpinan klinik/RS dan Dokter penanggung jawab. |
-| 75 | `POST` | `/api/v1/laporan/tren-layanan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER` | Analisis 10 besar diagnosis dan layanan terbanyak untuk perencanaan kebutuhan medis & obat. |
-| 76 | `POST` | `/api/v1/laporan/jam-tersibuk/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER` | Analisis distribusi jam kunjungan tersibuk 30 hari terakhir guna penjadwalan shift staf. |
-| 77 | `POST` | `/api/v1/laporan/perbandingan/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Analisis dekomposisi kenaikan pendapatan (efek volume pasien vs efek kenaikan tarif) untuk evaluasi bisnis. |
-| 78 | `POST` | `/api/v1/laporan/export` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER` | Ekspor laporan manajemen ke format PDF dan Excel (`.xlsx`) untuk pelaporan dinas kesehatan/direksi. |
-| 79 | `POST` | `/api/v1/konten/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Mengelola seluruh konten halaman depan (termasuk yang masih berstatus draf). |
-| 80 | `POST` | `/api/v1/konten` | `SUPERADMIN`, `ADMIN_LOKAL` | Menambahkan artikel profil, foto galeri, atau testimoni pasien baru. |
-| 81 | `PATCH` | `/api/v1/konten/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Menyunting konten publik dan mengatur status publikasi. |
-| 82 | `DELETE` | `/api/v1/konten/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Menonaktifkan konten publik (*soft delete*) yang sudah tidak relevan. |
-| 83 | `POST` | `/api/v1/notifikasi/log/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Memantau status pengiriman email pengingat reservasi/kontrol KB/kunjungan neonatal kepada pasien. |
-| 84 | `POST` | `/api/v1/notifikasi/{id}/kirim-ulang` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Resepsionis dapat memicu pengiriman ulang email bukti reservasi jika pasien melaporkan email belum masuk. |
-| 85 | `POST` | `/api/v1/audit-logs/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Pengawasan keamanan & jejak audit (*immutable*). Superadmin melihat seluruh sistem; Admin Lokal memantau unitnya. |
-| 86 | `POST` | `/api/v1/staf/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Monitoring direktori pegawai dan masa berlaku STR/SIP tenaga medis. |
-| 87 | `POST` | `/api/v1/staf` | `SUPERADMIN`, `ADMIN_LOKAL` | Pencatatan data kepegawaian staf baru oleh bagian administrasi/HR unit. |
-| 88 | `PATCH` | `/api/v1/staf/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Pembaruan data profil staf, unit penugasan, dan perpanjangan STR/SIP. |
-| 88a | `POST` | `/api/v1/staf/{id}/akun` | `SUPERADMIN` | Pembuatan akun login dan penetapan role RBAC hanya dilakukan oleh Superadmin untuk mencegah penyalahgunaan hak akses. |
-| 89 | `POST` | `/api/v1/unit-pelayanan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Referensi daftar poli/unit pelayanan aktif untuk routing pasien dan jadwal. |
-| 90 | `POST` | `/api/v1/unit-pelayanan` | `SUPERADMIN` | Pembentukan unit pelayanan baru tingkat fasilitas/RS merupakan kebijakan strategis Superadmin. |
-| 91 | `POST` | `/api/v1/aset/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Pemantauan daftar alat medis/fasilitas dan jadwal jatuh tempo kalibrasi. |
-| 91a | `POST` | `/api/v1/aset` | `SUPERADMIN`, `ADMIN_LOKAL` | Inventarisasi aset peralatan baru milik klinik/RS. |
-| 92 | `POST` | `/api/v1/aset/{id}/pemeliharaan` | `SUPERADMIN`, `ADMIN_LOKAL` | Pencatatan riwayat servis dan sertifikasi kalibrasi alat medis. |
-| 93 | `POST` | `/api/v1/klaim-penjamin/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Monitoring berkas pengajuan klaim BPJS (SEP/INA-CBG) dan asuransi swasta. |
-| 94 | `PATCH` | `/api/v1/klaim-penjamin/{id}` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`RESEPSIONIS`) | Pembaruan status verifikasi berkas klaim dan pencairan piutang penjamin. |
-| 95 | `POST` | `/api/v1/insiden/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Transparansi daftar insiden keselamatan pasien untuk pembelajaran mutu internal. |
-| 95a | `POST` | `/api/v1/insiden` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Budaya keselamatan pasien: seluruh pegawai tanpa terkecuali berhak melaporkan KTD, KNC, KPC, maupun Sentinel. |
-| 95b | `PATCH` | `/api/v1/insiden/{id}` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER` | Investigasi akar masalah (RCA) dan penetapan tindak lanjut insiden oleh Dokter/Komite Mutu & Manajemen. |
-| 96 | `POST` | `/api/v1/ruangan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Referensi daftar ruangan (Poli, OK, IGD, Kamar Rawat) untuk penjadwalan dan penempatan pasien. |
-| 97 | `POST` | `/api/v1/ruangan` | `SUPERADMIN`, `ADMIN_LOKAL` | Penambahan ruangan fisik baru pada struktur fasilitas. |
-| 98 | `POST` | `/api/v1/kelas-perawatan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Referensi kelas perawatan (VVIP, VIP, I, II, III) dan tarif harian kamar saat admisi. |
-| 99 | `POST` | `/api/v1/layanan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Referensi katalog tindakan medis & kebidanan untuk input kunjungan dan penagihan. |
-| 100 | `POST` | `/api/v1/layanan` | `SUPERADMIN`, `ADMIN_LOKAL` | Penambahan jenis tindakan/layanan medis baru ke master katalog. |
-| 101 | `PATCH` | `/api/v1/layanan/{id}` | `SUPERADMIN`, `ADMIN_LOKAL` | Pembaruan nama, kategori, atau status aktif layanan medis. |
-| 102 | `POST` | `/api/v1/paket-layanan/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`RESEPSIONIS`) | Referensi paket bundling (seperti paket persalinan atau MCU) saat pendaftaran & kasir. |
-| 103 | `POST` | `/api/v1/paket-layanan` | `SUPERADMIN`, `ADMIN_LOKAL` | Pembuatan paket bundling layanan baru beserta rincian komponennya. |
-| 104 | `POST` | `/api/v1/penjamin/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Referensi daftar penjamin (Mandiri, BPJS Kesehatan, Asuransi) saat registrasi kunjungan. |
-| 105 | `POST` | `/api/v1/pemasok/list` | `SUPERADMIN`, `ADMIN_LOKAL` | Referensi distributor/PBF resmi untuk proses pengadaan dan restock obat. |
-| 106 | `POST` | `/api/v1/pemasok` | `SUPERADMIN`, `ADMIN_LOKAL` | Pendaftaran mitra pemasok farmasi baru. |
-| 107 | `POST` | `/api/v1/master/vaksin/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`) | Referensi jenis vaksin dan usia anjuran pada form pencatatan imunisasi. |
-| 108 | `POST` | `/api/v1/master/metode-kb/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`) | Referensi metode kontrasepsi dan interval kontrol pada form pelayanan KB. |
-| 109 | `POST` | `/api/v1/master/parameter-lab/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF` (`PERAWAT`) | Referensi parameter pemeriksaan laboratorium, satuan, dan nilai rujukan normal. |
-| 110 | `POST` | `/api/v1/pemulasaran/list` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Monitoring catatan pemulasaran jenazah dan status serah terima kepada keluarga. |
-| 111 | `POST` | `/api/v1/pemulasaran` | `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`, `RESEPSIONIS`) | Pencatatan masuk ruang jenazah dan berita acara serah terima kepada pihak keluarga. |
-| 112 | `POST` | `/api/v1/bayi/{id}/asuhan-bbl` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pencatatan asuhan bayi baru lahir 0–6 jam (IMD, vitamin K1, salep mata, imunisasi HB0, pemeriksaan fisik awal) oleh Dokter/Bidan atau Perawat pelaksana persalinan; satu catatan per bayi. |
-| 113 | `POST` | `/api/v1/bayi/{id}/asuhan-bbl/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat catatan asuhan bayi baru lahir sebagai dasar jadwal kunjungan neonatal dan imunisasi lanjutan. |
-| 114 | `POST` | `/api/v1/bayi/{id}/pemeriksaan` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Pencatatan kunjungan neonatal (KN1: 6–48 jam, KN2: 3–7 hari, KN3: 8–28 hari) dan kontrol tumbuh kembang bayi (berat, panjang, lingkar kepala, tanda bahaya); pengingat kunjungan berikutnya dikirim email H-1 secara otomatis. |
-| 115 | `POST` | `/api/v1/bayi/{id}/pemeriksaan/list` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Melihat riwayat kunjungan neonatal dan kontrol bayi secara kronologis. |
-| 116 | `POST` | `/api/v1/bayi/{id}/tumbuh-kembang/grafik` | `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) | Menampilkan grafik pertumbuhan bayi (berat, panjang, lingkar kepala terhadap usia) dari view `v_grafik_tumbuh_kembang_bayi` untuk deteksi dini gangguan tumbuh kembang. |
-
-### 3.3 Specification Card Endpoint Pelengkap & Pembaruan RBAC TSD v2.1
-
-Seluruh Specification Card 1–95 pada TSD v2.0 tetap berlaku dengan pembaruan header Authentication mengikuti matriks 5 Role pada Bagian 3.2. Berikut adalah Specification Card untuk endpoint baru & alias v1.0:
-
-#### Alias Endpoint TSD v1.0: `POST /api/v1/public/sesi/list`, `POST /api/v1/sesi/list`, `POST /api/v1/sesi`, `PATCH /api/v1/sesi/{id}`
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Method & URL** | `POST /public/sesi/list` \| `POST /sesi/list` \| `POST /sesi` \| `PATCH /sesi/{id}` |
-| **Authentication & Role** | `PASIEN` / Public (`/public/sesi/list`) \| `SUPERADMIN`, `ADMIN_LOKAL` (`/sesi`, `PATCH /sesi/{id}`) \| Semua Staf Internal (`/sesi/list`) |
-| **Fungsi / FSD** | FSD-2.5 & FSD-2.7 — *Backward-compatible* alias untuk FE Bidan di Vercel (MK RSI) |
-| **Mekanisme Adapter** | Middleware `legacyBidanAdapter` memetakan `sesi_id <-> jadwal_id`, `is_active <-> aktif`, dan otomatis menyisipkan `staf_id`, `unit_id` (`UNIT_BIDAN`), serta `ruangan_id` default praktik bidan saat FE Bidan memanggil `POST /sesi`. |
-| **DB Tables & View** | `jadwal_praktik` (C,R,U) \| `reservasi` (R) \| View: `v_sesi_sisa_kuota` \| Trigger: `trg_audit_jadwal_praktik` |
-
-#### `POST /api/v1/obat` & `PATCH /api/v1/obat/{id}`
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Method & URL** | `POST /api/v1/obat` \| `PATCH /api/v1/obat/{id}` |
-| **Authentication & Role** | JWT: `SUPERADMIN`, `ADMIN_LOKAL` |
-| **Fungsi / FSD** | RS-05 Manajemen Master Obat & Alat Kesehatan RS |
-| **Request Body** | `POST`: `{ kode, nama_generik, nama_dagang?, kategori, bentuk, satuan, kekuatan?, golongan?, stok_minimum }` \| `PATCH`: `{ nama_dagang?, stok_minimum?, aktif? }` |
-| **DB Tables & Trigger** | `obat` (C,U) \| `audit_log` (C) \| Trigger: `trg_audit_obat` |
-
-#### `POST /api/v1/gudang/{id}/stok/list` & `POST /api/v1/resep/{id}/pengeluaran`
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Method & URL** | `POST /api/v1/gudang/{id}/stok/list` \| `POST /api/v1/resep/{id}/pengeluaran` |
-| **Authentication & Role** | JWT: `SUPERADMIN`, `ADMIN_LOKAL`, `STAFF` (`PERAWAT`) |
-| **Fungsi / FSD** | RS-05 Monitoring Stok Batch per Gudang/Depo & Pengeluaran Obat Resep FEFO |
-| **DB Tables & SP** | `stok_batch`, `batch_obat`, `obat`, `gudang`, `resep_detail`, `mutasi_stok` \| SP: `sp_pengeluaran_resep_fefo` |
-
-#### `PATCH /api/v1/rawat-inap/{id}/pulang`
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Method & URL** | `PATCH /api/v1/rawat-inap/{id}/pulang` |
-| **Authentication & Role** | JWT: `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) |
-| **Fungsi / FSD** | RS-01 Kepulangan (*Discharge*) Pasien Rawat Inap |
-| **Request Body** | `{ cara_keluar: enum('SEMBUH'\|'DIRUJUK'\|'APS'\|'MENINGGAL'), catatan_pulang?: string }` |
-| **DB Tables & SP** | `rawat_inap` (U) \| `tempat_tidur` (U -> `PEMBERSIHAN`) \| `kunjungan` (U) \| SP: `sp_pulang_rawat_inap` |
-
-#### `POST /api/v1/staf/{id}/akun` & `POST /api/v1/unit-pelayanan`
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Method & URL** | `POST /api/v1/staf/{id}/akun` \| `POST /api/v1/unit-pelayanan` |
-| **Authentication & Role** | JWT: `SUPERADMIN` (Eksklusif) |
-| **Fungsi / FSD** | Pembuatan Akun Login & Penetapan Role RBAC (`peran` + `sub_peran`) serta Pembentukan Unit Pelayanan Baru |
-| **Request Body** | `POST /akun`: `{ username, password, peran: enum('SUPERADMIN'\|'ADMIN_LOKAL'\|'DOKTER'\|'STAFF'), sub_peran?: enum('PERAWAT'\|'RESEPSIONIS') }` |
-| **DB Tables & Trigger** | `akun_pengguna` (C) \| `unit_pelayanan` (C) \| Trigger: `trg_audit_akun_pengguna` |
-
-#### Endpoint Layanan Newborn Care / Baby Care (No. 112–116)
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Method & URL** | `POST /bayi/{id}/asuhan-bbl` \| `POST /bayi/{id}/asuhan-bbl/list` \| `POST /bayi/{id}/pemeriksaan` \| `POST /bayi/{id}/pemeriksaan/list` \| `POST /bayi/{id}/tumbuh-kembang/grafik` |
-| **Authentication & Role** | JWT: `SUPERADMIN`, `DOKTER`, `STAFF` (`PERAWAT`) |
-| **Fungsi / FSD** | Layanan Baby Care / Newborn Care: asuhan bayi baru lahir, kunjungan neonatal KN1–KN3, dan pemantauan tumbuh kembang. Ekstensi baru yang belum tercakup di FSD v1.0, sehingga FSD perlu ditambahkan. Parameter `{id}` pada seluruh endpoint ini adalah `bayi_id` (tabel `bayi_lahir`). |
-| **Request Body** | `POST /asuhan-bbl`: `{ imd: bool, vit_k1: bool, salep_mata: bool, hb0: bool, keadaan_umum: string, catatan?: string }` \| `POST /pemeriksaan`: `{ jenis: enum('KN1'\|'KN2'\|'KN3'\|'TUMBUH_KEMBANG'), tgl_pemeriksaan, berat_gram, panjang_cm, lingkar_kepala_cm, suhu_c, kondisi_tali_pusat: enum('KERING'\|'BASAH'\|'INFEKSI'), menyusu: enum('ASI_EKSKLUSIF'\|'CAMPURAN'\|'FORMULA'), ikterus: bool, tanda_bahaya: bool, tgl_kontrol_berikutnya?: date, catatan?: string }` |
-| **DB Tables & Trigger** | `asuhan_bbl` (C,R) \| `pemeriksaan_bayi` (C,R) \| `bayi_lahir` (R) \| `pasien` (R) \| View: `v_grafik_tumbuh_kembang_bayi` \| Trigger: `trg_audit_asuhan_bbl`, `trg_audit_pemeriksaan_bayi` |
-
-#### Endpoint Master Referensi RS & Pemulasaran (No. 96–111)
-
-| Atribut | Spesifikasi |
-| :--- | :--- |
-| **Endpoints** | `POST /ruangan/list` & `POST /ruangan`; `POST /kelas-perawatan/list`; `POST /layanan/list`, `POST /layanan`, `PATCH /layanan/{id}`; `POST /paket-layanan/list` & `POST /paket-layanan`; `POST /penjamin/list`; `POST /pemasok/list` & `POST /pemasok`; `POST /master/vaksin/list`; `POST /master/metode-kb/list`; `POST /master/parameter-lab/list`; `POST /pemulasaran/list` & `POST /pemulasaran` |
-| **Authentication & Role** | Write (`POST`/`PATCH`): `SUPERADMIN`, `ADMIN_LOKAL` \| Read (`/list`): Sesuai matriks Bagian 3.2 |
-| **DB Tables** | `ruangan`, `kelas_perawatan`, `layanan_medis`, `paket_layanan`, `paket_detail`, `penjamin`, `pemasok`, `vaksin`, `metode_kb`, `parameter_lab`, `pemulasaran_jenazah` |
-
----
-
-## TSD Bagian 4 — Database Schema Specification (97 Tabel: 95 DDL Gabungan + 2 Ekstensi KIA Bidan)
-
-### 4.1 Gambaran Umum & Pemetaan Tabel RSI ke Skema Gabungan
-
-Database `MiniWorldRS` (SQL Server 2025) memuat **97 tabel**: 95 tabel DDL gabungan (`03_ddl_schema_gabungan.sql`, yaitu skema Mini World Rumah Sakit yang sudah menyerap kebutuhan RSI/Bidan) ditambah 2 tabel ekstensi newborn care (`04_ddl_ekstensi_bidan_v3.sql`). Tidak ada tabel ganda: tabel RSI lama dipetakan ke tabel RS pada tabel berikut, dan endpoint legacy tetap memakai nama lama melalui adapter (Bagian 3). Seluruh primary key bertipe `UNIQUEIDENTIFIER` dengan `DEFAULT NEWSEQUENTIALID()`, kecuali `Audit_Log.log_id` (`BIGINT IDENTITY`) dan 7 tabel asosiatif berkunci komposit (`Kunjungan_Diagnosa`, `Paket_Detail`, `Tim_Operasi`, `PO_Detail`, `Stok_Batch`, `Resep_Detail`, `Opname_Detail`).
-
-| Tabel RSI (lama) | Tabel pada skema final | Pemetaan kolom / catatan |
-| :--- | :--- | :--- |
-| `users` | `Akun_Pengguna` + `Staf` + `Peran` | Peran via `Peran.kode`; `sub_peran` dan akun portal pasien ditambahkan pada v3.0 |
-| `otp_reset` | `Otp_Reset` | `user_id = akun_id`; `is_used = dipakai` |
-| `pasien` | `Pasien` | nama sama; kolom `email` ditambahkan pada v3.0 |
-| `sesi_praktik` | `Jadwal_Praktik` | `sesi_id = jadwal_id`; `is_active = aktif` |
-| `layanan` | `Layanan_Medis` | kategori `KEBIDANAN`/`UMUM` = `Unit_Pelayanan.jenis` |
-| `reservasi` | `Reservasi` | nama sama; `sesi_id = jadwal_id` |
-| `kunjungan` | `Kunjungan` + `Pemeriksaan` + `Kunjungan_Diagnosa` + `Tindakan_Kunjungan` | `bidan_id = dpjp_staf_id`; `tanggal_kunjungan = tgl_masuk`; `keluhan`, `pemeriksaan_fisik`, `catatan_bebas` ke `Pemeriksaan`; diagnosis ke `Diagnosa`; tindakan ke `Tindakan_Kunjungan` |
-| `resep_item` | `Resep` + `Resep_Detail` | satu resep per kunjungan, detail per obat |
-| `alergi_kondisi` | `Alergi_Kondisi` | `is_active = aktif`; `item_id = obat_id` |
-| `item_inventaris` | `Obat` + `Batch_Obat` + `Stok_Batch` | stok per batch per gudang; tabel `item_inventaris` tidak ada lagi |
-| `riwayat_stok` | `Mutasi_Stok` | seluruh mutasi stok (`MASUK`, `PAKAI`, `KOREKSI`, `KEDALUWARSA`, `TRANSFER`) |
-| `riwayat_harga` | `Harga_Obat` + `Harga_Layanan` | dipecah agar FK bersih; paket memakai `Harga_Paket` |
-| `tagihan` | `Tagihan` | `created_at = tgl_terbit` |
-| `tagihan_rincian` | `Tagihan_Rincian` | `item_id = obat_id` |
-| `pembayaran` | `Pembayaran` | `jalur = penjamin_id`; `dicatat_oleh = kasir_staf_id` |
-| `konten_publik` | `Konten_Publik` | `is_published = terbit` |
-| `log_notifikasi` | `Notifikasi_Log` | `tujuan` berisi alamat email |
-| `audit_logs` | `Audit_Log` | `entitas = tabel`; `entitas_id = id_baris`; `created_at = waktu` |
-
-### 4.2 Perubahan Skema v3.0 terhadap DDL Gabungan
-
-Perubahan berikut diterapkan melalui `04_ddl_ekstensi_bidan_v3.sql` (kecuali baris sinkronisasi nama yang hanya merapikan isi TSD agar sama dengan DDL).
-
-| Objek | Perubahan | Alasan |
-| :--- | :--- | :--- |
-| `pasien.email`, `staf.email` | Kolom `email VARCHAR(254) NULL` dengan `CHECK` format email; unique index berfilter pada `staf.email`. | Seluruh notifikasi dan OTP dikirim melalui email, sedangkan DDL gabungan hanya menyimpan `no_telepon`. |
-| `akun_pengguna` | `staf_id` menjadi `NULL`; ditambah `pasien_id` (FK, UNIQUE), `sub_peran CHECK ('PERAWAT','RESEPSIONIS')`, dan `CHECK` pemilik (tepat satu dari `staf_id`/`pasien_id` terisi). UQ `staf_id` diganti unique index berfilter. | Mendukung akun portal `PASIEN` dan sub-role `STAFF` pada RBAC 5 role. |
-| `peran.kode` | `CHECK` 5 nilai: `SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF`, `PASIEN`. | Membatasi role sesuai matriks RBAC. |
-| `rawat_inap.catatan_pulang` | Kolom `NVARCHAR(MAX) NULL`. | Menampung `catatan_pulang` pada `PATCH /rawat-inap/{id}/pulang`. |
-| `asuhan_bbl` (baru) | Tabel asuhan bayi baru lahir 0-6 jam (IMD, vitamin K1, salep mata, HB0); satu catatan per bayi. | Layanan Baby Care / Newborn Care. |
-| `pemeriksaan_bayi` (baru) | Tabel kunjungan neonatal KN1-KN3 dan kontrol tumbuh kembang; KN1-KN3 unik per bayi (unique index berfilter). | Layanan Baby Care / Newborn Care. |
-| `v_grafik_tumbuh_kembang_bayi` (baru) | View usia (hari/bulan), berat, panjang, dan lingkar kepala per pemeriksaan bayi. | Sumber grafik tumbuh kembang (endpoint 116). |
-| Nilai status `tempat_tidur` | Mengikuti `CHECK` DDL: `KOSONG`, `TERISI`, `PEMBERSIHAN`. Nilai `TERSEDIA` dan `RUSAK` pada draf sebelumnya dihapus. | Sinkron dengan DDL. |
-| Stok obat | `item_inventaris` dan `riwayat_stok` tidak ada. Seluruh unit memakai `obat`, `batch_obat`, `stok_batch`, dan `mutasi_stok` (FEFO). | Sinkron dengan DDL. |
-| Penamaan objek | `audit_logs` menjadi `audit_log`; `paket_layanan_detail` menjadi `paket_detail`; `rs_id` dan `kode_faskes` menjadi `rumah_sakit_id` dan `kode_rs`; `tarif_harian` pada `kelas_perawatan` diganti `harga_layanan` (`kelas_id`); `dokter_staf_id` pada `order_penunjang` menjadi `staf_pemesan_id`; `nilai_rujukan` menjadi `nilai_rujukan_min` dan `nilai_rujukan_maks`. | Sinkron dengan DDL. |
-
-### 4.3 Kamus Data Lengkap (97 Tabel)
-
-Kamus data dihasilkan dari DDL gabungan (`03_ddl_schema_gabungan.sql`) dan skrip ekstensi (`04_ddl_ekstensi_bidan_v3.sql`). Setiap tabel diawali baris judul; kolom **Keterangan** memuat `PK`, `FK`, `UNIQUE`, `CHECK`, dan `DEFAULT` (`DEFAULT NEWSEQUENTIALID()` pada `PK` tidak ditulis ulang). Tabel dan kolom bertanda `(baru)` atau tercantum pada 4.2 merupakan hasil ekstensi v3.0.
-
-#### 4.3.1 Fasilitas & Organisasi
-
-##### 1. `Rumah_Sakit` — Profil fasilitas (satu baris per RS/klinik).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `rumah_sakit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode_rs` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `kelas` | `VARCHAR(20)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `no_izin` | `VARCHAR(20)` | `NOT NULL` | |
-| `alamat` | `NVARCHAR(255)` | `NOT NULL` | |
-| `telepon` | `VARCHAR(16)` | `NOT NULL` | |
-| `direktur_staf_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Staf.staf_id` |
-
-##### 2. `Gedung` — Gedung dalam fasilitas.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `gedung_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `rumah_sakit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Rumah_Sakit.rumah_sakit_id` |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jumlah_lantai` | `SMALLINT` | `NOT NULL` | |
-
-##### 3. `Unit_Pelayanan` — Unit layanan (Poli Umum, Poli KIA/Bidan, IGD, Rawat Inap, dll.), hierarkis.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `rumah_sakit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Rumah_Sakit.rumah_sakit_id` |
-| `induk_unit_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `kepala_staf_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Staf.staf_id` |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 4. `Ruangan` — Ruangan fisik per unit dan gedung.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `ruangan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `gedung_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Gedung.gedung_id` |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `lantai` | `SMALLINT` | `NOT NULL` | |
-| `kapasitas` | `SMALLINT` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 5. `Kelas_Perawatan` — Master kelas perawatan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kelas_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `urutan` | `SMALLINT` | `NOT NULL` | |
-
-##### 6. `Tempat_Tidur` — Master bed beserta statusnya.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `bed_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `ruangan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Ruangan.ruangan_id` |
-| `kelas_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kelas_Perawatan.kelas_id` |
-| `no_bed` | `VARCHAR(30)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | `CHECK: status IN ('KOSONG','TERISI','PEMBERSIHAN')` |
-
-#### 4.3.2 SDM & Akses
-
-##### 7. `Profesi` — Master profesi staf.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `profesi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `kategori` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 8. `Spesialisasi` — Master spesialisasi medis.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `spesialisasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-
-##### 9. `Staf` — Data induk seluruh staf.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `nip` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis_kelamin` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_lahir` | `DATE` | `NOT NULL` | |
-| `no_telepon` | `VARCHAR(16)` | `NOT NULL` | |
-| `alamat` | `NVARCHAR(255)` | `NOT NULL` | |
-| `profesi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Profesi.profesi_id` |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `jabatan` | `NVARCHAR(100)` | `NOT NULL` | |
-| `status_kepegawaian` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_masuk` | `DATE` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-| `email` | `VARCHAR(254)` | `NULL` | UNIQUE bila `email IS NOT NULL`; `CHECK: email IS NULL OR email LIKE '_%@_%._%'` |
-
-##### 10. `Staf_Medis` — Lisensi klinis (STR, SIP) staf medis.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK; FK → `Staf.staf_id` |
-| `no_str` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `masa_berlaku_str` | `DATE` | `NOT NULL` | |
-| `no_sip` | `VARCHAR(30)` | `NOT NULL` | |
-| `spesialisasi_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Spesialisasi.spesialisasi_id` |
-
-##### 11. `Shift` — Master shift kerja.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `shift_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jam_mulai` | `TIME(0)` | `NOT NULL` | |
-| `jam_selesai` | `TIME(0)` | `NOT NULL` | |
-
-##### 12. `Penugasan_Shift` — Penugasan staf ke shift dan unit.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `penugasan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `shift_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Shift.shift_id` |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `tanggal` | `DATE` | `NOT NULL` | |
-
-##### 13. `Cuti_Staf` — Pengajuan cuti staf.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `cuti_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_mulai` | `DATE` | `NOT NULL` | |
-| `tgl_selesai` | `DATE` | `NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 14. `Peran` — Master role RBAC.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `peran_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE; `CHECK: kode IN ('SUPERADMIN','ADMIN_LOKAL','DOKTER','STAFF','PASIEN')` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-
-##### 15. `Akun_Pengguna` — Kredensial login staf dan portal pasien.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `akun_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Staf.staf_id`; UNIQUE bila `staf_id IS NOT NULL`; `CHECK: (CASE WHEN staf_id IS NULL THEN 0 ELSE 1 END) + (CASE WHEN pasien_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `peran_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Peran.peran_id` |
-| `username` | `NVARCHAR(50)` | `NOT NULL` | UNIQUE |
-| `password_hash` | `VARCHAR(100)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-| `percobaan_gagal` | `SMALLINT` | `NOT NULL` | |
-| `terkunci_sampai` | `DATETIME2` | `NULL` | |
-| `last_login_at` | `DATETIME2` | `NULL` | |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Pasien.pasien_id`; UNIQUE bila `pasien_id IS NOT NULL`; `CHECK: (CASE WHEN staf_id IS NULL THEN 0 ELSE 1 END) + (CASE WHEN pasien_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `sub_peran` | `VARCHAR(20)` | `NULL` | `CHECK: sub_peran IS NULL OR sub_peran IN ('PERAWAT','RESEPSIONIS')` |
-
-##### 16. `Otp_Reset` — Kode OTP reset kata sandi (hash).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `otp_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `akun_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Akun_Pengguna.akun_id` |
-| `kode_hash` | `VARCHAR(100)` | `NOT NULL` | |
-| `expired_at` | `DATETIME2` | `NOT NULL` | |
-| `dipakai` | `BIT` | `NOT NULL` | |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-#### 4.3.3 Pasien & Penjamin
-
-##### 17. `Pasien` — Data induk pasien (termasuk bayi, via `ibu_pasien_id`).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `no_rm` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nik` | `CHAR(16)` | `NOT NULL` | UNIQUE; `CHECK: LEN(nik) = 16` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis_kelamin` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_lahir` | `DATE` | `NOT NULL` | |
-| `tempat_lahir` | `NVARCHAR(100)` | `NOT NULL` | |
-| `alamat` | `NVARCHAR(255)` | `NOT NULL` | |
-| `no_telepon` | `VARCHAR(16)` | `NOT NULL` | |
-| `gol_darah` | `VARCHAR(20)` | `NOT NULL` | |
-| `status_pernikahan` | `VARCHAR(20)` | `NOT NULL` | |
-| `pekerjaan` | `NVARCHAR(100)` | `NOT NULL` | |
-| `ibu_pasien_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Pasien.pasien_id` |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-| `email` | `VARCHAR(254)` | `NULL` | `CHECK: email IS NULL OR email LIKE '_%@_%._%'` |
-
-##### 18. `Kontak_Darurat` — Kontak darurat pasien.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kontak_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `hubungan` | `VARCHAR(20)` | `NOT NULL` | |
-| `no_telepon` | `VARCHAR(16)` | `NOT NULL` | |
-
-##### 19. `Penjamin` — Master penjamin (mandiri, BPJS, asuransi).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `penjamin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | `CHECK: jenis IN ('MANDIRI','BPJS','ASURANSI')` |
-| `no_kontrak` | `VARCHAR(30)` | `NOT NULL` | |
-| `kontak` | `VARCHAR(16)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 20. `Kepesertaan_Pasien` — Kepesertaan pasien pada penjamin.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kepesertaan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `penjamin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Penjamin.penjamin_id` |
-| `no_kartu` | `VARCHAR(30)` | `NOT NULL` | |
-| `kelas_hak` | `VARCHAR(20)` | `NOT NULL` | |
-| `berlaku_dari` | `DATE` | `NOT NULL` | |
-| `berlaku_sampai` | `DATE` | `NULL` | |
-
-#### 4.3.4 Reservasi & Kunjungan
-
-##### 21. `Jadwal_Praktik` — Sesi praktik dan kuota per staf.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `jadwal_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `ruangan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Ruangan.ruangan_id` |
-| `tanggal` | `DATE` | `NOT NULL` | |
-| `jam_mulai` | `TIME(0)` | `NOT NULL` | |
-| `jam_selesai` | `TIME(0)` | `NOT NULL` | |
-| `kuota_maks` | `SMALLINT` | `NOT NULL` | `CHECK: kuota_maks > 0` |
-| `durasi_per_pasien` | `SMALLINT` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 22. `Reservasi` — Reservasi dan nomor antrean.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `reservasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `jadwal_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Jadwal_Praktik.jadwal_id`; `UNIQUE (jadwal_id, nomor_antrean)` bila `status <> 'DIBATALKAN'` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `dibuat_oleh` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Akun_Pengguna.akun_id` |
-| `nomor_antrean` | `SMALLINT` | `NOT NULL` | `UNIQUE (jadwal_id, nomor_antrean)` bila `status <> 'DIBATALKAN'` |
-| `estimasi_jam` | `TIME(0)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | `CHECK: status IN ('MENUNGGU','DIPANGGIL','SELESAI','DIBATALKAN')` |
-| `metode_daftar` | `VARCHAR(20)` | `NOT NULL` | `CHECK: metode_daftar IN ('ONLINE','MANUAL_ADMIN')` |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-##### 23. `Kunjungan` — Episode kunjungan pasien.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `reservasi_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Reservasi.reservasi_id`; UNIQUE bila `reservasi_id IS NOT NULL` |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `dpjp_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `penjamin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Penjamin.penjamin_id` |
-| `koreksi_dari_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Kunjungan.kunjungan_id` |
-| `jenis_kunjungan` | `VARCHAR(20)` | `NOT NULL` | `CHECK: jenis_kunjungan IN ('RAWAT_JALAN','IGD','RAWAT_INAP','PERSALINAN','KONTROL')` |
-| `tgl_masuk` | `DATE` | `NOT NULL` | |
-| `tgl_keluar` | `DATE` | `NULL` | |
-| `cara_keluar` | `VARCHAR(20)` | `NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-##### 24. `Rujukan` — Rujukan masuk dan keluar.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `rujukan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `diagnosa_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Diagnosa.diagnosa_id` |
-| `arah` | `VARCHAR(20)` | `NOT NULL` | |
-| `faskes_asal_tujuan` | `NVARCHAR(100)` | `NOT NULL` | |
-| `alasan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `no_surat` | `VARCHAR(30)` | `NOT NULL` | |
-| `tanggal` | `DATE` | `NOT NULL` | |
-
-##### 25. `Triase` — Penilaian triase IGD.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `triase_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id`; UNIQUE |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `level` | `VARCHAR(20)` | `NOT NULL` | |
-| `keluhan_utama` | `VARCHAR(20)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-| `keputusan` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 26. `Rawat_Inap` — Episode rawat inap per bed.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `rawat_inap_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `bed_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Tempat_Tidur.bed_id` |
-| `tgl_masuk` | `DATE` | `NOT NULL` | |
-| `tgl_keluar` | `DATE` | `NULL` | |
-| `alasan_pindah` | `NVARCHAR(MAX)` | `NULL` | |
-| `catatan_pulang` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 27. `Visite` — Visite dokter pada rawat inap.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `visite_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-| `catatan` | `NVARCHAR(MAX)` | `NULL` | |
-
-#### 4.3.5 Rekam Medis
-
-##### 28. `Pemeriksaan` — Anamnesis, pemeriksaan fisik, asesmen, rencana.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pemeriksaan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `keluhan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `pemeriksaan_fisik` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `asesmen` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `rencana` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `catatan_bebas` | `NVARCHAR(MAX)` | `NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 29. `Tanda_Vital` — Tanda vital per pemeriksaan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `vital_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pemeriksaan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pemeriksaan.pemeriksaan_id` |
-| `sistolik` | `SMALLINT` | `NOT NULL` | |
-| `diastolik` | `SMALLINT` | `NOT NULL` | |
-| `nadi` | `SMALLINT` | `NOT NULL` | |
-| `suhu` | `DECIMAL(4,1)` | `NOT NULL` | |
-| `frekuensi_napas` | `SMALLINT` | `NOT NULL` | |
-| `spo2` | `SMALLINT` | `NOT NULL` | |
-| `berat_badan` | `DECIMAL(5,1)` | `NOT NULL` | |
-| `tinggi_badan` | `DECIMAL(5,1)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 30. `Diagnosa` — Master diagnosis (ICD).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `diagnosa_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode_icd` | `VARCHAR(30)` | `NULL` | UNIQUE bila `kode_icd IS NOT NULL` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-
-##### 31. `Kunjungan_Diagnosa` — Diagnosis pada kunjungan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Kunjungan.kunjungan_id` |
-| `diagnosa_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Diagnosa.diagnosa_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `keterangan` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 32. `Alergi_Kondisi` — Alergi obat dan kondisi khusus pasien (red-flag).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `alergi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Obat.obat_id` |
-| `dicatat_oleh` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `kategori` | `VARCHAR(20)` | `NOT NULL` | `CHECK: kategori IN ('ALERGI_OBAT','KEHAMILAN_RISTI','PENYAKIT_BAWAAN')` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `keterangan` | `NVARCHAR(MAX)` | `NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-##### 33. `Catatan_Keperawatan` — Catatan asuhan keperawatan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `catatan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `isi` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 34. `Konsultasi` — Konsultasi antar dokter.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `konsultasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `dokter_peminta_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `dokter_tujuan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `pertanyaan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `jawaban` | `NVARCHAR(MAX)` | `NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 35. `Persetujuan_Tindakan` — Informed consent tindakan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `persetujuan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `pemberi_persetujuan` | `NVARCHAR(100)` | `NOT NULL` | |
-| `hubungan` | `VARCHAR(20)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 36. `Dokumen_Medis` — Dokumen medis terlampir.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `dokumen_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `no_dokumen` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `isi` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `tgl_terbit` | `DATE` | `NOT NULL` | |
-
-#### 4.3.6 KIA / Bidan (ANC, Persalinan, KB, Newborn Care)
-
-##### 37. `Kehamilan` — Episode kehamilan pasien.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kehamilan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `hpht` | `DATE` | `NOT NULL` | |
-| `hpl` | `DATE` | `NOT NULL` | |
-| `gravida` | `SMALLINT` | `NOT NULL` | |
-| `paritas` | `SMALLINT` | `NOT NULL` | |
-| `abortus` | `SMALLINT` | `NOT NULL` | |
-| `status_risiko` | `VARCHAR(20)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 38. `Pemeriksaan_ANC` — Pemeriksaan kehamilan (*antenatal care*).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `anc_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kehamilan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kehamilan.kehamilan_id` |
-| `pemeriksaan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pemeriksaan.pemeriksaan_id` |
-| `kunjungan_ke` | `SMALLINT` | `NOT NULL` | |
-| `usia_kehamilan_minggu` | `SMALLINT` | `NOT NULL` | |
-| `tinggi_fundus` | `DECIMAL(4,1)` | `NOT NULL` | |
-| `djj` | `SMALLINT` | `NOT NULL` | |
-| `letak_janin` | `VARCHAR(20)` | `NOT NULL` | |
-| `tablet_fe_diberikan` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 39. `Persalinan` — Pencatatan persalinan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `persalinan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kehamilan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kehamilan.kehamilan_id` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `penolong_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `waktu_persalinan` | `DATETIME2` | `NOT NULL` | |
-| `jenis_persalinan` | `VARCHAR(20)` | `NOT NULL` | |
-| `komplikasi` | `NVARCHAR(MAX)` | `NULL` | |
-| `kondisi_ibu` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 40. `Bayi_Lahir` — Bayi yang lahir (memiliki `pasien_id` sendiri).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `bayi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `persalinan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Persalinan.persalinan_id` |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id`; UNIQUE |
-| `berat_lahir_gram` | `INT` | `NOT NULL` | |
-| `panjang_lahir_cm` | `DECIMAL(4,1)` | `NOT NULL` | |
-| `apgar_1` | `SMALLINT` | `NOT NULL` | |
-| `apgar_5` | `SMALLINT` | `NOT NULL` | |
-| `kondisi` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 41. `Vaksin` — Master vaksin.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `vaksin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Obat.obat_id` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jumlah_dosis_standar` | `SMALLINT` | `NOT NULL` | |
-| `usia_anjuran` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 42. `Imunisasi_Pasien` — Riwayat imunisasi pasien.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `imunisasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `vaksin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Vaksin.vaksin_id` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `batch_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Batch_Obat.batch_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `dosis_ke` | `SMALLINT` | `NOT NULL` | |
-| `tanggal` | `DATE` | `NOT NULL` | |
-
-##### 43. `Metode_KB` — Master metode KB.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `metode_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Obat.obat_id` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 44. `Pelayanan_KB` — Pelayanan KB dan jadwal kontrol.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kb_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `metode_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Metode_KB.metode_id` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `tanggal` | `DATE` | `NOT NULL` | |
-| `kontrol_berikutnya` | `DATE` | `NULL` | |
-| `efek_samping` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 45. `Asuhan_BBL` — Asuhan bayi baru lahir 0-6 jam (baru v3.0).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `asuhan_bbl_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `bayi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Bayi_Lahir.bayi_id`; UNIQUE |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `imd` | `BIT` | `NOT NULL` | `DEFAULT 0` |
-| `vit_k1` | `BIT` | `NOT NULL` | `DEFAULT 0` |
-| `salep_mata` | `BIT` | `NOT NULL` | `DEFAULT 0` |
-| `hb0` | `BIT` | `NOT NULL` | `DEFAULT 0` |
-| `keadaan_umum` | `VARCHAR(20)` | `NOT NULL` | `CHECK: keadaan_umum IN ('BAIK','PERLU_PEMANTAUAN','RUJUK')` |
-| `catatan` | `NVARCHAR(500)` | `NULL` | |
-| `dicatat_pada` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-##### 46. `Pemeriksaan_Bayi` — Kunjungan neonatal dan tumbuh kembang (baru v3.0).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pemeriksaan_bayi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `bayi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Bayi_Lahir.bayi_id`; `UNIQUE (bayi_id, jenis)` bila `jenis IN ('KN1','KN2','KN3')` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | `UNIQUE (bayi_id, jenis)` bila `jenis IN ('KN1','KN2','KN3')`; `CHECK: jenis IN ('KN1','KN2','KN3','TUMBUH_KEMBANG')` |
-| `tgl_pemeriksaan` | `DATE` | `NOT NULL` | |
-| `berat_gram` | `INT` | `NOT NULL` | `CHECK: berat_gram > 0` |
-| `panjang_cm` | `DECIMAL(4,1)` | `NOT NULL` | |
-| `lingkar_kepala_cm` | `DECIMAL(4,1)` | `NULL` | |
-| `suhu_c` | `DECIMAL(3,1)` | `NULL` | |
-| `kondisi_tali_pusat` | `VARCHAR(20)` | `NULL` | `CHECK: kondisi_tali_pusat IS NULL OR kondisi_tali_pusat IN ('KERING','BASAH','INFEKSI')` |
-| `menyusu` | `VARCHAR(20)` | `NULL` | `CHECK: menyusu IS NULL OR menyusu IN ('ASI_EKSKLUSIF','CAMPURAN','FORMULA')` |
-| `ikterus` | `BIT` | `NOT NULL` | `DEFAULT 0` |
-| `tanda_bahaya` | `BIT` | `NOT NULL` | `DEFAULT 0` |
-| `tgl_kontrol_berikutnya` | `DATE` | `NULL` | |
-| `catatan` | `NVARCHAR(500)` | `NULL` | |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-#### 4.3.7 Layanan, Tindakan & Harga
-
-##### 47. `Layanan_Medis` — Katalog layanan dan tindakan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `kategori` | `VARCHAR(20)` | `NOT NULL` | |
-| `satuan` | `VARCHAR(20)` | `NOT NULL` | |
-| `kode_icd9` | `VARCHAR(30)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 48. `Tindakan_Kunjungan` — Tindakan yang dilakukan pada kunjungan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `tindakan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `qty` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 49. `Paket_Layanan` — Paket bundling layanan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `paket_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 50. `Paket_Detail` — Isi paket layanan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `paket_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Paket_Layanan.paket_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Layanan_Medis.layanan_id` |
-| `qty` | `DECIMAL(10,2)` | `NOT NULL` | |
-
-##### 51. `Harga_Layanan` — Riwayat harga layanan (per kelas dan penjamin).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `harga_layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `kelas_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Kelas_Perawatan.kelas_id` |
-| `penjamin_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Penjamin.penjamin_id` |
-| `diubah_oleh` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `harga` | `DECIMAL(14,2)` | `NOT NULL` | `CHECK: harga > 0` |
-| `berlaku_dari` | `DATE` | `NOT NULL` | |
-| `berlaku_sampai` | `DATE` | `NULL` | |
-| `alasan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-
-##### 52. `Harga_Paket` — Riwayat harga paket.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `harga_paket_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `paket_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Paket_Layanan.paket_id` |
-| `diubah_oleh` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `harga` | `DECIMAL(14,2)` | `NOT NULL` | `CHECK: harga > 0` |
-| `berlaku_dari` | `DATE` | `NOT NULL` | |
-| `berlaku_sampai` | `DATE` | `NULL` | |
-| `alasan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-
-#### 4.3.8 Penunjang Medis, Bedah & Darah
-
-##### 53. `Operasi` — Jadwal dan laporan operasi.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `operasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `ruangan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Ruangan.ruangan_id` |
-| `jenis_anestesi` | `VARCHAR(20)` | `NOT NULL` | |
-| `jadwal_mulai` | `DATETIME2` | `NOT NULL` | |
-| `waktu_mulai` | `DATETIME2` | `NOT NULL` | |
-| `waktu_selesai` | `DATETIME2` | `NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-| `laporan` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 54. `Tim_Operasi` — Tim kamar operasi.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `operasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Operasi.operasi_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Staf.staf_id` |
-| `peran_operasi` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 55. `Order_Penunjang` — Order laboratorium dan radiologi.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `order_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_pemesan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `waktu_order` | `DATETIME2` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 56. `Order_Penunjang_Detail` — Rincian order penunjang.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `order_detail_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `order_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Order_Penunjang.order_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 57. `Parameter_Lab` — Parameter dan nilai rujukan lab.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `parameter_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `satuan` | `VARCHAR(20)` | `NOT NULL` | |
-| `nilai_rujukan_min` | `DECIMAL(12,3)` | `NOT NULL` | |
-| `nilai_rujukan_maks` | `DECIMAL(12,3)` | `NOT NULL` | |
-
-##### 58. `Hasil_Lab` — Hasil laboratorium.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `hasil_lab_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `order_detail_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Order_Penunjang_Detail.order_detail_id` |
-| `parameter_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Parameter_Lab.parameter_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `nilai` | `VARCHAR(50)` | `NOT NULL` | |
-| `flag` | `VARCHAR(20)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 59. `Hasil_Radiologi` — Hasil radiologi.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `hasil_rad_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `order_detail_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Order_Penunjang_Detail.order_detail_id`; UNIQUE |
-| `radiolog_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `temuan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `kesan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `berkas_gambar` | `VARCHAR(255)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 60. `Pendonor` — Data pendonor darah.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pendonor_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `gol_darah` | `VARCHAR(20)` | `NOT NULL` | |
-| `rhesus` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_lahir` | `DATE` | `NOT NULL` | |
-| `no_telepon` | `VARCHAR(16)` | `NOT NULL` | |
-
-##### 61. `Kantong_Darah` — Stok kantong darah.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `kantong_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pendonor_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Pendonor.pendonor_id` |
-| `no_kantong` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `komponen` | `VARCHAR(20)` | `NOT NULL` | |
-| `gol_darah` | `VARCHAR(20)` | `NOT NULL` | |
-| `rhesus` | `VARCHAR(20)` | `NOT NULL` | |
-| `volume_ml` | `INT` | `NOT NULL` | |
-| `tgl_ambil` | `DATE` | `NOT NULL` | |
-| `tgl_kedaluwarsa` | `DATE` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 62. `Transfusi` — Transfusi darah.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `transfusi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `kantong_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kantong_Darah.kantong_id`; UNIQUE |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `waktu_mulai` | `DATETIME2` | `NOT NULL` | |
-| `waktu_selesai` | `DATETIME2` | `NULL` | |
-| `reaksi` | `VARCHAR(20)` | `NULL` | |
-
-#### 4.3.9 Farmasi & Inventaris
-
-##### 63. `Obat` — Master obat, alkes, dan produk kesehatan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama_generik` | `NVARCHAR(100)` | `NOT NULL` | |
-| `nama_dagang` | `NVARCHAR(100)` | `NOT NULL` | |
-| `kategori` | `VARCHAR(20)` | `NOT NULL` | `CHECK: kategori IN ('OBAT','ALKES','PRODUK_KESEHATAN')` |
-| `bentuk` | `VARCHAR(20)` | `NOT NULL` | |
-| `satuan` | `VARCHAR(20)` | `NOT NULL` | |
-| `kekuatan` | `VARCHAR(50)` | `NOT NULL` | |
-| `golongan` | `VARCHAR(20)` | `NOT NULL` | |
-| `stok_minimum` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 64. `Pemasok` — Master pemasok.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pemasok_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `alamat` | `NVARCHAR(255)` | `NOT NULL` | |
-| `kontak` | `VARCHAR(16)` | `NOT NULL` | |
-| `npwp` | `VARCHAR(30)` | `NOT NULL` | |
-| `aktif` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-
-##### 65. `Gudang` — Master gudang dan depo.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `gudang_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 66. `Purchase_Order` — Pesanan pembelian.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `po_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pemasok_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pemasok.pemasok_id` |
-| `dibuat_oleh` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `no_po` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `tgl` | `DATE` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 67. `PO_Detail` — Rincian pesanan pembelian.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `po_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Purchase_Order.po_id` |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Obat.obat_id` |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `harga_satuan` | `DECIMAL(14,2)` | `NOT NULL` | |
-
-##### 68. `Penerimaan_Barang` — Penerimaan barang dari pemasok.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `penerimaan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `po_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Purchase_Order.po_id` |
-| `pemasok_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pemasok.pemasok_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `no_faktur` | `VARCHAR(30)` | `NOT NULL` | |
-| `tgl` | `DATE` | `NOT NULL` | |
-
-##### 69. `Batch_Obat` — Batch obat beserta kedaluwarsa.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `batch_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Obat.obat_id` |
-| `penerimaan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Penerimaan_Barang.penerimaan_id` |
-| `no_batch` | `VARCHAR(30)` | `NOT NULL` | |
-| `tgl_kedaluwarsa` | `DATE` | `NOT NULL` | |
-| `harga_beli` | `DECIMAL(14,2)` | `NOT NULL` | |
-| `tgl_masuk` | `DATE` | `NOT NULL` | |
-
-##### 70. `Stok_Batch` — Stok per batch per gudang.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `batch_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Batch_Obat.batch_id` |
-| `gudang_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Gudang.gudang_id` |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | `CHECK: jumlah >= 0` |
-
-##### 71. `Mutasi_Stok` — Riwayat seluruh mutasi stok.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `mutasi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `batch_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Batch_Obat.batch_id` |
-| `gudang_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Gudang.gudang_id` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | `CHECK: jenis IN ('MASUK','PAKAI','KOREKSI','KEDALUWARSA','TRANSFER')` |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-| `keterangan` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 72. `Resep` — Resep per kunjungan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `resep_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `tanggal` | `DATE` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-| `override_alergi` | `BIT` | `NOT NULL` | |
-| `alasan_override` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 73. `Resep_Detail` — Rincian obat pada resep.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `resep_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Resep.resep_id` |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Obat.obat_id` |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `aturan_pakai` | `NVARCHAR(MAX)` | `NOT NULL` | |
-
-##### 74. `Pengeluaran_Obat` — Pengeluaran obat per resep (FEFO).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pengeluaran_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `resep_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Resep.resep_id` |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Obat.obat_id` |
-| `batch_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Batch_Obat.batch_id` |
-| `gudang_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Gudang.gudang_id` |
-| `apoteker_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-
-##### 75. `Stok_Opname` — Stok opname gudang.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `opname_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `gudang_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Gudang.gudang_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `tanggal` | `DATE` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 76. `Opname_Detail` — Rincian stok opname.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `opname_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Stok_Opname.opname_id` |
-| `batch_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK (komposit); FK → `Batch_Obat.batch_id` |
-| `stok_sistem` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `stok_fisik` | `DECIMAL(10,2)` | `NOT NULL` | |
-
-##### 77. `Harga_Obat` — Riwayat harga obat.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `harga_obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Obat.obat_id` |
-| `diubah_oleh` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `harga_jual` | `DECIMAL(14,2)` | `NOT NULL` | `CHECK: harga_jual > 0` |
-| `berlaku_dari` | `DATE` | `NOT NULL` | |
-| `berlaku_sampai` | `DATE` | `NULL` | |
-| `alasan` | `NVARCHAR(MAX)` | `NOT NULL` | |
-
-#### 4.3.10 Penunjang Operasional & Aset
-
-##### 78. `Jenis_Diet` — Master jenis diet.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `diet_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `keterangan` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 79. `Order_Gizi` — Order diet rawat inap.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `order_gizi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `rawat_inap_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Rawat_Inap.rawat_inap_id` |
-| `diet_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Jenis_Diet.diet_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `tanggal` | `DATE` | `NOT NULL` | |
-| `waktu_makan` | `DATETIME2` | `NOT NULL` | |
-| `catatan` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 80. `Sesi_Terapi` — Sesi terapi/rehabilitasi.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `sesi_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `aset_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Aset.aset_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `mulai` | `DATETIME2` | `NOT NULL` | |
-| `selesai` | `DATETIME2` | `NULL` | |
-| `catatan` | `NVARCHAR(MAX)` | `NULL` | |
-
-##### 81. `Ambulans` — Master ambulans.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `ambulans_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `aset_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Aset.aset_id`; UNIQUE bila `aset_id IS NOT NULL` |
-| `plat_nomor` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `tahun` | `SMALLINT` | `NOT NULL` | |
-| `kapasitas` | `SMALLINT` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_kir_berikutnya` | `DATE` | `NOT NULL` | |
-
-##### 82. `Perjalanan_Ambulans` — Perjalanan ambulans.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `perjalanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `ambulans_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Ambulans.ambulans_id` |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Kunjungan.kunjungan_id` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Layanan_Medis.layanan_id` |
-| `sopir_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `pendamping_staf_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Staf.staf_id` |
-| `asal` | `NVARCHAR(255)` | `NOT NULL` | |
-| `tujuan` | `NVARCHAR(255)` | `NOT NULL` | |
-| `waktu_berangkat` | `DATETIME2` | `NOT NULL` | |
-| `waktu_tiba` | `DATETIME2` | `NULL` | |
-| `jarak_km` | `DECIMAL(7,1)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 83. `Set_Instrumen` — Set instrumen steril.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `set_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `jumlah_item` | `SMALLINT` | `NOT NULL` | |
-
-##### 84. `Siklus_Sterilisasi` — Siklus sterilisasi instrumen.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `siklus_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `set_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Set_Instrumen.set_id` |
-| `aset_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Aset.aset_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `metode` | `VARCHAR(20)` | `NOT NULL` | |
-| `mulai` | `DATETIME2` | `NOT NULL` | |
-| `selesai` | `DATETIME2` | `NULL` | |
-| `hasil_indikator` | `NVARCHAR(MAX)` | `NOT NULL` | |
-
-##### 85. `Transaksi_Laundry` — Transaksi laundry linen.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `laundry_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis_linen` | `VARCHAR(20)` | `NOT NULL` | |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | |
-| `tgl_kirim` | `DATE` | `NOT NULL` | |
-| `tgl_selesai` | `DATE` | `NULL` | |
-
-##### 86. `Limbah` — Pencatatan limbah medis.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `limbah_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `berat_kg` | `DECIMAL(8,2)` | `NOT NULL` | |
-| `tgl` | `DATE` | `NOT NULL` | |
-| `vendor_pengangkut` | `NVARCHAR(100)` | `NOT NULL` | |
-
-##### 87. `Pemulasaran_Jenazah` — Pemulasaran jenazah.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pemulasaran_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `pasien_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Pasien.pasien_id` |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Kunjungan.kunjungan_id` |
-| `ruangan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Ruangan.ruangan_id` |
-| `staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `waktu_meninggal` | `DATETIME2` | `NOT NULL` | |
-| `penyebab` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `waktu_masuk` | `DATETIME2` | `NOT NULL` | |
-| `waktu_diserahkan` | `DATETIME2` | `NULL` | |
-| `penerima` | `NVARCHAR(100)` | `NOT NULL` | |
-
-##### 88. `Aset` — Master aset dan alat.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `aset_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `ruangan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Ruangan.ruangan_id` |
-| `kode` | `VARCHAR(30)` | `NOT NULL` | UNIQUE |
-| `nama` | `NVARCHAR(100)` | `NOT NULL` | |
-| `kategori` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_perolehan` | `DATE` | `NOT NULL` | |
-| `harga_perolehan` | `DECIMAL(14,2)` | `NOT NULL` | |
-| `kondisi` | `VARCHAR(20)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-
-##### 89. `Pemeliharaan_Aset` — Pemeliharaan dan kalibrasi aset.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pemeliharaan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `aset_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Aset.aset_id` |
-| `teknisi_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `tanggal` | `DATE` | `NOT NULL` | |
-| `biaya` | `DECIMAL(14,2)` | `NOT NULL` | |
-| `hasil` | `NVARCHAR(MAX)` | `NULL` | |
-| `jadwal_berikutnya` | `DATE` | `NULL` | |
-
-#### 4.3.11 Keuangan & Penagihan
-
-##### 90. `Tagihan` — Tagihan per kunjungan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `tagihan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Kunjungan.kunjungan_id`; UNIQUE |
-| `total_tagihan` | `DECIMAL(14,2)` | `NOT NULL` | `CHECK: total_dibayar <= total_tagihan` |
-| `total_dibayar` | `DECIMAL(14,2)` | `NOT NULL` | `CHECK: total_dibayar <= total_tagihan` |
-| `status` | `VARCHAR(20)` | `NOT NULL` | `CHECK: status IN ('BELUM_LUNAS','LUNAS')` |
-| `tgl_terbit` | `DATE` | `NOT NULL` | |
-
-##### 91. `Tagihan_Rincian` — Rincian tagihan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `rincian_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `tagihan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Tagihan.tagihan_id` |
-| `obat_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Obat.obat_id`; `CHECK: (CASE WHEN obat_id IS NULL THEN 0 ELSE 1 END + CASE WHEN layanan_id IS NULL THEN 0 ELSE 1 END + CASE WHEN paket_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `layanan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Layanan_Medis.layanan_id`; `CHECK: (CASE WHEN obat_id IS NULL THEN 0 ELSE 1 END + CASE WHEN layanan_id IS NULL THEN 0 ELSE 1 END + CASE WHEN paket_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `paket_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Paket_Layanan.paket_id`; `CHECK: (CASE WHEN obat_id IS NULL THEN 0 ELSE 1 END + CASE WHEN layanan_id IS NULL THEN 0 ELSE 1 END + CASE WHEN paket_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `qty` | `DECIMAL(10,2)` | `NOT NULL` | `CHECK: qty > 0` |
-| `harga_satuan` | `DECIMAL(14,2)` | `NOT NULL` | |
-| `subtotal` | `DECIMAL(14,2)` | `NOT NULL` | |
-
-##### 92. `Pembayaran` — Pembayaran (pelunasan, uang muka, cicilan).
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `pembayaran_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `tagihan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Tagihan.tagihan_id` |
-| `penjamin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Penjamin.penjamin_id` |
-| `kasir_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jumlah` | `DECIMAL(10,2)` | `NOT NULL` | `CHECK: jumlah > 0` |
-| `metode` | `VARCHAR(20)` | `NOT NULL` | `CHECK: metode IN ('TUNAI','TRANSFER','QRIS','KARTU')` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | `CHECK: jenis IN ('PELUNASAN','UANG_MUKA','CICILAN')` |
-| `waktu_bayar` | `DATETIME2` | `NOT NULL` | |
-
-##### 93. `Klaim_Penjamin` — Klaim ke penjamin.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `klaim_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `tagihan_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Tagihan.tagihan_id` |
-| `penjamin_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Penjamin.penjamin_id` |
-| `no_sep` | `VARCHAR(30)` | `NOT NULL` | |
-| `kode_grup_tarif` | `VARCHAR(30)` | `NOT NULL` | |
-| `tarif_klaim` | `DECIMAL(14,2)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl_ajuan` | `DATE` | `NOT NULL` | |
-| `tgl_dibayar` | `DATE` | `NULL` | |
-
-#### 4.3.12 Sistem (Notifikasi, Konten, Audit, Insiden)
-
-##### 94. `Notifikasi_Log` — Log notifikasi email.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `notif_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `reservasi_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Reservasi.reservasi_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `tujuan` | `NVARCHAR(255)` | `NOT NULL` | |
-| `pesan` | `NVARCHAR(500)` | `NOT NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | `CHECK: status IN ('ANTRE','TERKIRIM','GAGAL')` |
-| `retry_count` | `SMALLINT` | `NOT NULL` | |
-| `waktu_kirim` | `DATETIME2` | `NOT NULL` | |
-| `created_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-##### 95. `Konten_Publik` — Konten halaman publik.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `konten_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `tipe` | `VARCHAR(20)` | `NOT NULL` | `CHECK: tipe IN ('PROFIL','LAYANAN','KONTAK','GALERI','TESTIMONI')` |
-| `judul` | `NVARCHAR(100)` | `NOT NULL` | |
-| `isi` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `media_url` | `VARCHAR(255)` | `NOT NULL` | |
-| `urutan` | `SMALLINT` | `NOT NULL` | |
-| `terbit` | `BIT` | `NOT NULL` | `DEFAULT 1` |
-| `updated_at` | `DATETIME2` | `NOT NULL` | `DEFAULT SYSDATETIME()` |
-
-##### 96. `Audit_Log` — Jejak audit *append-only*.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `log_id` | `BIGINT` | `NOT NULL` | PK; `IDENTITY` |
-| `akun_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Akun_Pengguna.akun_id` |
-| `aksi` | `VARCHAR(40)` | `NOT NULL` | |
-| `tabel` | `VARCHAR(40)` | `NOT NULL` | |
-| `id_baris` | `VARCHAR(40)` | `NOT NULL` | |
-| `nilai_lama` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `nilai_baru` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `ip_address` | `VARCHAR(45)` | `NOT NULL` | |
-| `waktu` | `DATETIME2` | `NOT NULL` | |
-| `user_ref` | `NVARCHAR(50)` | `NULL` | |
-| `keterangan` | `NVARCHAR(200)` | `NULL` | Deskripsi manusiawi aksi, mis. `Login`, `Mendaftar Antrian` |
-
-##### 97. `Laporan_Insiden` — Laporan insiden keselamatan.
-| Kolom | Tipe | Nullability | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `insiden_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | PK |
-| `kunjungan_id` | `UNIQUEIDENTIFIER` | `NULL` | FK → `Kunjungan.kunjungan_id` |
-| `unit_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Unit_Pelayanan.unit_id` |
-| `pelapor_staf_id` | `UNIQUEIDENTIFIER` | `NOT NULL` | FK → `Staf.staf_id` |
-| `jenis` | `VARCHAR(20)` | `NOT NULL` | |
-| `tingkat_keparahan` | `VARCHAR(20)` | `NOT NULL` | |
-| `deskripsi` | `NVARCHAR(MAX)` | `NOT NULL` | |
-| `tindak_lanjut` | `NVARCHAR(MAX)` | `NULL` | |
-| `status` | `VARCHAR(20)` | `NOT NULL` | |
-| `tgl` | `DATE` | `NOT NULL` | |
-
-### 4.4 CHECK Constraint, Unique Index & Index Pendukung
-
-Terdapat 33 `CHECK` constraint dan 13 index (termasuk unique index berfilter) di luar `PK`, `UNIQUE`, dan `FK` yang sudah tercantum pada kamus data. Total FK: 193.
-
-| Jenis | Nama | Tabel | Aturan |
-| :--- | :--- | :--- | :--- |
-| `CHECK` | `CK_Tempat_Tidur_status` | `Tempat_Tidur` | `status IN ('KOSONG','TERISI','PEMBERSIHAN')` |
-| `CHECK` | `CK_Staf_email` | `Staf` | `email IS NULL OR email LIKE '_%@_%._%'` |
-| `CHECK` | `CK_Peran_kode` | `Peran` | `kode IN ('SUPERADMIN','ADMIN_LOKAL','DOKTER','STAFF','PASIEN')` |
-| `CHECK` | `CK_Akun_Pengguna_pemilik` | `Akun_Pengguna` | `(CASE WHEN staf_id IS NULL THEN 0 ELSE 1 END) + (CASE WHEN pasien_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `CHECK` | `CK_Akun_Pengguna_sub_peran` | `Akun_Pengguna` | `sub_peran IS NULL OR sub_peran IN ('PERAWAT','RESEPSIONIS')` |
-| `CHECK` | `CK_Pasien_1` | `Pasien` | `LEN(nik) = 16` |
-| `CHECK` | `CK_Pasien_email` | `Pasien` | `email IS NULL OR email LIKE '_%@_%._%'` |
-| `CHECK` | `CK_Penjamin_jenis` | `Penjamin` | `jenis IN ('MANDIRI','BPJS','ASURANSI')` |
-| `CHECK` | `CK_Jadwal_Praktik_1` | `Jadwal_Praktik` | `kuota_maks > 0` |
-| `CHECK` | `CK_Reservasi_status` | `Reservasi` | `status IN ('MENUNGGU','DIPANGGIL','SELESAI','DIBATALKAN')` |
-| `CHECK` | `CK_Reservasi_metode` | `Reservasi` | `metode_daftar IN ('ONLINE','MANUAL_ADMIN')` |
-| `CHECK` | `CK_Kunjungan_jenis` | `Kunjungan` | `jenis_kunjungan IN ('RAWAT_JALAN','IGD','RAWAT_INAP','PERSALINAN','KONTROL')` |
-| `CHECK` | `CK_Alergi_kategori` | `Alergi_Kondisi` | `kategori IN ('ALERGI_OBAT','KEHAMILAN_RISTI','PENYAKIT_BAWAAN')` |
-| `CHECK` | `CK_Asuhan_BBL_keadaan` | `Asuhan_BBL` | `keadaan_umum IN ('BAIK','PERLU_PEMANTAUAN','RUJUK')` |
-| `CHECK` | `CK_Pemeriksaan_Bayi_jenis` | `Pemeriksaan_Bayi` | `jenis IN ('KN1','KN2','KN3','TUMBUH_KEMBANG')` |
-| `CHECK` | `CK_Pemeriksaan_Bayi_berat` | `Pemeriksaan_Bayi` | `berat_gram > 0` |
-| `CHECK` | `CK_Pemeriksaan_Bayi_tali_pusat` | `Pemeriksaan_Bayi` | `kondisi_tali_pusat IS NULL OR kondisi_tali_pusat IN ('KERING','BASAH','INFEKSI')` |
-| `CHECK` | `CK_Pemeriksaan_Bayi_menyusu` | `Pemeriksaan_Bayi` | `menyusu IS NULL OR menyusu IN ('ASI_EKSKLUSIF','CAMPURAN','FORMULA')` |
-| `CHECK` | `CK_Harga_Layanan_1` | `Harga_Layanan` | `harga > 0` |
-| `CHECK` | `CK_Harga_Paket_1` | `Harga_Paket` | `harga > 0` |
-| `CHECK` | `CK_Obat_kategori` | `Obat` | `kategori IN ('OBAT','ALKES','PRODUK_KESEHATAN')` |
-| `CHECK` | `CK_Stok_Batch_1` | `Stok_Batch` | `jumlah >= 0` |
-| `CHECK` | `CK_Mutasi_jenis` | `Mutasi_Stok` | `jenis IN ('MASUK','PAKAI','KOREKSI','KEDALUWARSA','TRANSFER')` |
-| `CHECK` | `CK_Harga_Obat_1` | `Harga_Obat` | `harga_jual > 0` |
-| `CHECK` | `CK_Tagihan_1` | `Tagihan` | `total_dibayar <= total_tagihan` |
-| `CHECK` | `CK_Tagihan_status` | `Tagihan` | `status IN ('BELUM_LUNAS','LUNAS')` |
-| `CHECK` | `CK_Tagihan_Rincian_1` | `Tagihan_Rincian` | `qty > 0` |
-| `CHECK` | `CK_Tagihan_Rincian_2` | `Tagihan_Rincian` | `(CASE WHEN obat_id IS NULL THEN 0 ELSE 1 END + CASE WHEN layanan_id IS NULL THEN 0 ELSE 1 END + CASE WHEN paket_id IS NULL THEN 0 ELSE 1 END) = 1` |
-| `CHECK` | `CK_Pembayaran_1` | `Pembayaran` | `jumlah > 0` |
-| `CHECK` | `CK_Pembayaran_metode` | `Pembayaran` | `metode IN ('TUNAI','TRANSFER','QRIS','KARTU')` |
-| `CHECK` | `CK_Pembayaran_jenis` | `Pembayaran` | `jenis IN ('PELUNASAN','UANG_MUKA','CICILAN')` |
-| `CHECK` | `CK_Notifikasi_status` | `Notifikasi_Log` | `status IN ('ANTRE','TERKIRIM','GAGAL')` |
-| `CHECK` | `CK_Konten_tipe` | `Konten_Publik` | `tipe IN ('PROFIL','LAYANAN','KONTAK','GALERI','TESTIMONI')` |
-| `UNIQUE INDEX` | `UX_Staf_email` | `Staf` | `(email) WHERE email IS NOT NULL` |
-| `UNIQUE INDEX` | `UX_Akun_Pengguna_staf_id` | `Akun_Pengguna` | `(staf_id) WHERE staf_id IS NOT NULL` |
-| `UNIQUE INDEX` | `UX_Akun_Pengguna_pasien_id` | `Akun_Pengguna` | `(pasien_id) WHERE pasien_id IS NOT NULL` |
-| `INDEX` | `IX_Pasien_nama` | `Pasien` | `(nama)` |
-| `UNIQUE INDEX` | `UX_Reservasi_antrean_per_jadwal` | `Reservasi` | `(jadwal_id, nomor_antrean) WHERE status <> 'DIBATALKAN'` |
-| `INDEX` | `IX_Reservasi_jadwal_status` | `Reservasi` | `(jadwal_id, status)` |
-| `UNIQUE INDEX` | `UX_Kunjungan_reservasi_id` | `Kunjungan` | `(reservasi_id) WHERE reservasi_id IS NOT NULL` |
-| `INDEX` | `IX_Kunjungan_pasien_tgl` | `Kunjungan` | `(pasien_id, tgl_masuk)` |
-| `UNIQUE INDEX` | `UX_Diagnosa_kode_icd` | `Diagnosa` | `(kode_icd) WHERE kode_icd IS NOT NULL` |
-| `UNIQUE INDEX` | `UX_Pemeriksaan_Bayi_KN` | `Pemeriksaan_Bayi` | `(bayi_id, jenis) WHERE jenis IN ('KN1','KN2','KN3')` |
-| `INDEX` | `IX_Pemeriksaan_Bayi_bayi_tgl` | `Pemeriksaan_Bayi` | `(bayi_id, tgl_pemeriksaan)` |
-| `UNIQUE INDEX` | `UX_Ambulans_aset_id` | `Ambulans` | `(aset_id) WHERE aset_id IS NOT NULL` |
-| `INDEX` | `IX_Audit_waktu` | `Audit_Log` | `(waktu)` |
-
----
-
-## TSD Bagian 5 — Pembaruan Stored Procedures & DB Objects
-
-| Objek DB | Tipe | Pembaruan (v2.1 sampai v3.0) |
-| :--- | :--- | :--- |
-| `sp_pulang_rawat_inap` | Stored Procedure (Baru) | Menutup `rawat_inap` (`tgl_keluar = SYSDATETIME()`), mengubah `tempat_tidur.status` menjadi `'PEMBERSIHAN'`, serta menutup `kunjungan` (`tgl_keluar`, `cara_keluar`, `status = 'SELESAI'`) secara atomik dalam 1 transaksi. |
-| `sp_simpan_kunjungan` | Stored Procedure (Revisi) | Memotong stok per batch dengan urutan FEFO dari `stok_batch` dan mencatat `mutasi_stok` (jenis `'PAKAI'`) untuk seluruh unit; modul Bidan memakai tabel yang sama sehingga tidak ada lagi tabel `item_inventaris` maupun `riwayat_stok` terpisah. |
-| `v_sesi_sisa_kuota` | View (Kompatibel v1.0) | Menyertakan alias kolom `sesi_id = jadwal_id` dan `is_active = aktif` agar query dari FE Bidan maupun FE RS berjalan identik. |
-| `v_grafik_tumbuh_kembang_bayi` | View (Baru) | Menggabungkan `pemeriksaan_bayi`, `bayi_lahir`, dan `pasien` (`tgl_lahir`) untuk menghasilkan usia (hari/bulan), berat, panjang, dan lingkar kepala per pemeriksaan sebagai sumber grafik tumbuh kembang. |
-| `trg_audit_asuhan_bbl` & `trg_audit_pemeriksaan_bayi` | Trigger (Baru) | Mencatat perubahan data asuhan bayi baru lahir dan pemeriksaan bayi ke `audit_log` (*append-only*). |
-| `cronReminderH1.js` | Job Terjadwal (Revisi) | Selain reservasi dan kontrol KB, pengingat email H-1 mencakup `tgl_kontrol_berikutnya` pada `pemeriksaan_bayi` (kunjungan neonatal dan kontrol tumbuh kembang). |
-| `08_seed_bidan_rs.sql` | Seed Data (Revisi) | Menambah katalog `layanan_medis` kategori KIA: Pemeriksaan Kehamilan (ANC), Persalinan Normal, Pelayanan KB (suntik, pil, IUD, implan), Asuhan Bayi Baru Lahir, Kunjungan Neonatal (KN1–KN3), Pemantauan Tumbuh Kembang Bayi, dan Imunisasi Bayi, agar seluruh layanan kebidanan dapat dipilih pada reservasi dan penagihan, serta master `peran` (`SUPERADMIN`, `ADMIN_LOKAL`, `DOKTER`, `STAFF`, `PASIEN`) sesuai `CK_Peran_kode`. |
-| `04_ddl_ekstensi_bidan_v3.sql` | Skrip Migrasi (Baru) | Dijalankan setelah `03_ddl_schema_gabungan.sql`: menambah `pasien.email` dan `staf.email`, akun portal `PASIEN` dan `sub_peran` pada `akun_pengguna`, `CK_Peran_kode`, `rawat_inap.catatan_pulang`, tabel `asuhan_bbl` dan `pemeriksaan_bayi`, serta view `v_grafik_tumbuh_kembang_bayi`. Hasil akhir 97 tabel. |
-
----
-
-## TSD Bagian 6 — Security, CORS Whitelist & Implementasi RBAC 5 Role
-
-### 6.1 Contoh Implementasi Middleware RBAC pada Backend Express
-
-```javascript
-// apps/backend/src/middleware/rbac.js
-export const authorizeRoles = (...allowedProfiles) => {
-  return (req, res, next) => {
-    const user = req.user; // Dari JWT: { akun_id, peran, sub_peran, unit_id }
-    if (!user) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-
-    // Bentuk profil efektif: 'STAFF:PERAWAT', 'STAFF:RESEPSIONIS', atau 'DOKTER', 'ADMIN_LOKAL', 'SUPERADMIN', 'PASIEN'
-    const effectiveProfile = user.peran === 'STAFF' && user.sub_peran
-      ? `STAFF:${user.sub_peran}`
-      : user.peran;
-
-    if (!allowedProfiles.includes(effectiveProfile)) {
-      return res.status(403).json({
-        status: 'error',
-        message: `Akses ditolak untuk peran ${effectiveProfile}`,
-        errors: [{ code: 'ERR-AUTH-03' }]
-      });
-    }
-    return next();
-  };
-};
-```
-
-| Aspek Keamanan | Implementasi Teknis pada Arsitektur Vercel + Server VPS |
-| :--- | :--- |
-| **Segregation of Duties (RBAC)** | Pemisahan ketat antara wewenang klinis (`DOKTER`, `STAFF:PERAWAT`), front-office & kasir (`STAFF:RESEPSIONIS`), logistik & tarif (`ADMIN_LOKAL`), tata kelola sistem & pembuatan akun (`SUPERADMIN`), dan layanan mandiri (`PASIEN`). |
-| **CORS Whitelist Lintas Domain** | Express middleware `cors()` hanya mengizinkan origin FE Bidan (`https://bidan.[domain].id`) dan FE RS (`https://rs.[domain].id`) di Vercel, dengan `allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-App']`. |
-| **Enkripsi End-to-End HTTPS** | Vercel menyediakan sertifikat TLS otomatis untuk kedua domain frontend, sementara subdomain `api.[domain].id` di Server VPS wajib menggunakan sertifikat SSL/TLS 1.3 (Let's Encrypt / Win-ACME). |
-| **Audit Trail Terpadu** | Setiap aksi dari seluruh role mencatat `akun_id`, `peran`, `sub_peran`, `ip_address`, dan sumber klien ke tabel `audit_log` yang bersifat *append-only* (`trg_audit_logs_immutable`). |
-
----
-
-## Lampiran — Konfigurasi Environment Variables Produksi (VPS & Vercel)
-
-| Lokasi | Variabel | Nilai Produksi (Opsi A) | Keterangan |
-| :--- | :--- | :--- | :--- |
-| **VPS (`.env`)** | `NODE_ENV` | `production` | Mode aplikasi backend Express |
-| **VPS (`.env`)** | `PORT` | `3000` | Port internal Express API di balik Reverse Proxy |
-| **VPS (`.env`)** | `ALLOWED_ORIGINS` | `https://bidan.[domain].id,https://rs.[domain].id` | Whitelist origin kedua project Vercel untuk CORS |
-| **VPS (`.env`)** | `DEFAULT_UNIT_BIDAN_ID` | `[UUID Unit Poli KIA/Bidan]` | Unit default otomatis saat header `X-Client-App: BIDAN` |
-| **VPS (`.env`)** | `DB_HOST` / `DB_NAME` | `localhost` / `MiniWorldRS` | Koneksi lokal SQL Server 2025 (97 tabel) |
-| **VPS (`.env`)** | `JWT_SECRET` | `[acak >= 64 karakter]` | Kunci penandatangan token JWT |
-| **VPS (`.env`)** | `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `587` | Konfigurasi email transaksional untuk OTP & notifikasi |
-| **Vercel (Project 1 & 2)** | `VITE_API_URL` | `https://api.[domain].id/api/v1` | URL endpoint HTTPS Backend VPS untuk `fe-bidan` & `fe-rs` |
+### 5.5 Database Object Constraints
+
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| DOC-01 | Setiap stored procedure memakai `SET XACT_ABORT ON`, blok `TRY/CATCH`, dan `ROLLBACK` penuh bila terjadi kesalahan | Reliability | 
+| DOC-02 | Penentuan kuota sesi dan pengurangan stok memakai penguncian (`UPDLOCK`, `HOLDLOCK`) agar tidak terjadi race condition | FSD-2.5, FSD-2.9 | 
+| DOC-03 | Trigger audit tidak boleh dinonaktifkan pada lingkungan produksi; perubahan trigger hanya melalui Change Request | DR-008 | 
+| DOC-04 | View bersifat read-only; fungsi tidak memiliki efek samping (tidak mengubah data) | Maintainability | 
+| DOC-05 | Akun aplikasi hanya memiliki hak `EXECUTE` pada SP, `SELECT` pada view/tabel, dan `INSERT`/`UPDATE` terbatas; tanpa hak DDL | Least privilege | 
+| DOC-06 | Hasil SP selalu berupa kode `@result` yang dipetakan ke katalog `ERR-*` oleh Service layer | FSD Bagian 6 | 
+
+## TSD Bagian 6 Security Specification
+
+### 6.1 Security Layers (Defense in Depth)
+
+* **HTTPS/TLS 1.3**: IIS HSTS + TLS termination (Wajib)
+
+* **JWT Authentication**: HS256, exp 30 menit, Bearer token (Wajib)
+
+* **RBAC Middleware**: `CheckRole`: Bidan, Admin, Pasien/Guest (Wajib)
+
+* **Input Validation**: skema zod untuk semua input (Wajib)
+
+* **Parameterized Query**: tanpa konkatenasi string SQL
+
+* **bcrypt Password Hash**: cost 12, tidak pernah plaintext (Wajib)
+
+* **Rate limiting**: endpoint publik dan login
+
+* **Audit Logging**: login, akses RME, ekspor, dan seluruh perubahan data (Wajib)
+
+### 6.2 Security Specifications Detail
+
+| Aspek | Spesifikasi | 
+| ----- | ----- | 
+| JWT Configuration | Algoritma HS256; payload `{ user_id, role, iat, exp: iat + 1800 }`; secret acak $\ge 256\text{ bit}$ di `.env` (`JWT_SECRET`); library `jsonwebtoken` 9.x; middleware `JwtAuthenticate`; refresh lewat `POST /api/v1/auth/refresh` selama ada aktivitas (auto-logout 30 menit idle) | 
+| Password Security | bcrypt cost 12: `bcrypt.hash(pwd, 12)`; verifikasi `bcrypt.compare(input, hash)`; kata sandi, token, dan OTP tidak pernah ditulis ke log | 
+| Lockout (FSD-2.1) | `MAX_FAILED_LOGIN = 5`; `LOCKOUT_DURATION = 900` detik (15 menit) di `.env` selaras dengan FR-046 | 
+| RBAC Enforcement | Middleware `CheckRole(["BIDAN"])` / `CheckRole(["ADMIN"])` pada route; fitur RME dan resep hanya BIDAN (FR-048); Admin ditolak dengan `ERR-AUTH-03` dan dicatat `ACCESS_DENIED` | 
+| HTTPS & Transport | TLS 1.3 wajib; header `Strict-Transport-Security: max-age=31536000`; redirect HTTP $\rightarrow$ HTTPS di IIS | 
+| SQL Injection Prevention | Semua query lewat `mssql` dengan parameter (`request.input`) atau stored procedure; konkatenasi string SQL dilarang | 
+| XSS Prevention | React meng-escape HTML; `dangerouslySetInnerHTML` dilarang; `helmet` 7.x menyetel CSP dan header keamanan | 
+| OTP Reset | OTP 6 digit disimpan sebagai hash, berlaku 10 menit, sekali pakai, maksimum 3 permintaan per jam per akun | 
+| Data Pribadi (UU PDP) | Data kesehatan tergolong data pribadi spesifik: akses hanya Bidan, setiap pembukaan dan ekspor dicatat; halaman publik tidak pernah menampilkan data pasien | 
+| Audit Logging (Wajib) | Event middleware: `LOGIN_SUCCESS`, `LOGIN_FAILED` (+IP), `LOGOUT`, `SESSION_TIMEOUT`, `ACCESS_DENIED`, `VIEW_RME`, `RED_FLAG_ACK`, `DATA_EXPORTED`, `PASSWORD_RESET`. Event trigger: `INSERT`, `UPDATE`, `DELETE` seluruh tabel pada TSD 5.4 dengan nilai lama dan baru. Baris audit tidak pernah dihapus atau diubah | 
+
+### 6.3 Audit Log Schema
+
+| Kolom | Tipe Data | Null? | Keterangan | 
+| ----- | ----- | ----- | ----- | 
+| `log_id` | `BIGINT IDENTITY(1,1)` | NOT NULL | PRIMARY KEY (urutan kronologis) | 
+| `user_id` | `UNIQUEIDENTIFIER` | NULL | `FK -> users(user_id) ON DELETE SET NULL` | 
+| `user_ref` | `NVARCHAR(50)` | NULL | snapshot username saat aksi | 
+| `aksi` | `VARCHAR(40)` | NOT NULL | `LOGIN_SUCCESS`, `LOGIN_FAILED`, `VIEW_RME`, `INSERT`, `UPDATE`, `DELETE`, `DATA_EXPORTED`, ... | 
+| `entitas` | `VARCHAR(40)` | NULL | nama tabel terdampak | 
+| `entitas_id` | `VARCHAR(40)` | NULL | PK baris terdampak | 
+| `nilai_lama` | `NVARCHAR(MAX)` | NULL | JSON; CHECK ISJSON | 
+| `nilai_baru` | `NVARCHAR(MAX)` | NULL | JSON; CHECK ISJSON | 
+| `ip_address` | `VARCHAR(45)` | NULL | IPv4/IPv6 | 
+| `created_at` | `DATETIME2` | NOT NULL |  | 
+
+### 6.4 Cakupan Audit Perubahan Data
+
+| Kategori Aksi | Sumber | Contoh Entitas / Aksi | Fungsi FSD | 
+| ----- | ----- | ----- | ----- | 
+| Autentikasi | Middleware | `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `SESSION_TIMEOUT` | 2.1, 2.2, 2.3 | 
+| Akses data medis | Middleware | `VIEW_RME`, `RED_FLAG_ACK`, `DATA_EXPORTED` | 2.8, 2.10, 2.11, 2.16 | 
+| Perubahan data bisnis | Trigger | `pasien`, `reservasi`, `kunjungan`, `resep_item`, `alergi_kondisi` | 2.5-2.10 | 
+| Perubahan keuangan | Trigger | `tagihan`, `tagihan_rincian`, `pembayaran` | 2.9, 2.12 | 
+| Perubahan stok & harga | Trigger | `item_inventaris`, `riwayat_stok`, `riwayat_harga` | 2.14, 2.15 | 
+| Perubahan konten & akun | Trigger | `konten_publik`, `users`, `sesi_praktik`, `layanan` | 2.1, 2.3, 2.7, 2.17 | 
+
+### 6.5 Security Constraints
+
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| SEC-01 | Seluruh komunikasi klien-server memakai TLS minimal 1.3 | NFR-008 | 
+| SEC-02 | `JWT_SECRET` minimal 256 bit, disimpan di `.env`, tidak boleh ada di kode atau repositori | Security | 
+| SEC-03 | Kata sandi hanya disimpan sebagai hash bcrypt cost $\ge 12$ | NFR-006 | 
+| SEC-04 | Pemeriksaan peran wajib di sisi API pada setiap endpoint protected | FR-048 | 
+| SEC-05 | Setiap login, akses RME, ekspor data, dan perubahan data wajib tercatat di `audit_logs` | DR-008, NFR-007 | 
+| SEC-06 | Akun aplikasi database tidak memiliki hak `UPDATE`/`DELETE` pada `audit_logs` | DR-008 | 
+| SEC-07 | Pesan error login dan reset kata sandi bersifat generik agar tidak membocorkan keberadaan akun | FSD Bagian 6 | 
+
+## TSD Bagian 7 Performance & Scalability
+
+### 7.1 Response Time Targets
+
+| Tipe Operasi | Contoh Endpoint | Target Waktu | Prioritas | 
+| ----- | ----- | ----- | ----- | 
+| Auth (login/logout) | `POST /api/v1/auth/login` | $\le 1000\text{ ms}$ | Tinggi | 
+| CRUD standar | `POST /api/v1/pasien/walk-in`, `PATCH /api/v1/inventaris/{id}` | $\le 500\text{ ms}$ | Tinggi | 
+| Pencarian pasien | `POST /api/v1/pasien/list` | $\le 2000\text{ ms}$ pada P95 (NFR-001: $< 20\text{ detik}$) | Tinggi | 
+| Transaksi atomik (SP) | `POST /api/v1/public/reservasi`, `POST /api/v1/pasien/{id}/kunjungan` | $\le 800\text{ ms}$ | Tinggi | 
+| Halaman publik | `POST /api/v1/public/konten/list` + aset statis | $\le 5\text{ detik}$ termuat penuh (4G/LTE) | Menengah | 
+| Laporan / agregasi | `POST /api/v1/laporan/*` | $\le 2000\text{ ms}$ | Rendah | 
+| Ekspor PDF/Excel | `POST /api/v1/laporan/export`, `POST /api/v1/pasien/{id}/rme/export` | $\le 5000\text{ ms}$ | Rendah | 
+
+### 7.2 Pagination Strategy
+
+* Semua endpoint daftar WAJIB memakai pagination
+
+* Default 15 item per halaman, maksimum 100
+
+* Parameter pada body: `{ page: 1, per_page: 15 }`
+
+* Respons menyertakan meta `{ current_page, per_page, total, last_page }`
+
+### 7.3 Performance Constraints
+
+| ID | Constraint | Referensi | 
+| ----- | ----- | ----- | 
+| PERF-01 | Sistem melayani minimal 2 pengguna internal serentak tanpa penurunan respons signifikan; pengujian beban memakai 10 pengguna virtual | NFR-002 | 
+| PERF-02 | Setiap kolom pencarian dan filter utama memiliki indeks sesuai TSD 4.4 | NFR-001, NFR-013 | 
+| PERF-03 | Query laporan membaca dari view teragregasi dan tidak melakukan pemindaian penuh tabel `audit_logs` tanpa filter waktu | FSD-2.16, 2.19 | 
+| PERF-04 | Ketersediaan minimal 99% pada jam operasional praktik | NFR-004 | 
+| PERF-05 | Notifikasi dikirim asinkron sehingga tidak menambah waktu respons transaksi utama | FSD-2.18 | 
+
+## Lampiran A FSD $\rightarrow$ TSD Traceability Matrix
+
+| FSD | Fungsi | Endpoint (TSD 3) | Tabel (TSD 4) | SP/Function / View (TSD 5) | Status | 
+| ----- | ----- | ----- | ----- | ----- | ----- | 
+| FSD-2.1 | Login & Verifikasi Kredensial | `POST /auth/login` | `users`, `audit_logs` | trigger audit | Complete | 
+| FSD-2.2 | Logout & Auto-Logout Sesi | `POST /auth/logout`<br>`POST /auth/refresh` | `audit_logs` | trigger audit | Complete | 
+| FSD-2.3 | Reset Kata Sandi via Nomor Telepon | `POST /auth/reset/request`<br>`POST /auth/reset/verify` | `users`, `otp_reset`, `log_notifikasi`, `audit_logs` | trigger audit | Complete | 
+| FSD-2.4 | Lihat Halaman Publik (Profil & Branding) | `POST /public/konten/list`<br>`POST /public/layanan/list` | `konten_publik`, `layanan` | trigger audit | Complete | 
+| FSD-2.5 | Reservasi Kunjungan Online | `POST /public/layanan/list`<br>`POST /public/sesi/list`<br>`POST /public/pasien/cek`<br>`POST /public/reservasi` | `pasien`, `reservasi`, `sesi_praktik`, `layanan`, `log_notifikasi`, `audit_logs` | `sp_buat_reservasi`, `fn_hitung_estimasi_jam` | Complete | 
+| FSD-2.6 | Pendaftaran Pasien Walk-in oleh Admin | `POST /pasien/identitas/list`<br>`POST /pasien/walk-in` | `pasien`, `reservasi`, `sesi_praktik`, `layanan`, `audit_logs` | `sp_buat_reservasi`, `fn_hitung_estimasi_jam` | Complete | 
+| FSD-2.7 | Kelola Reservasi, Antrean & Kuota Sesi | `POST /reservasi/list`<br>`PATCH /reservasi/{id}/jadwal`<br>`PATCH /reservasi/{id}/batal`<br>`POST /sesi/list`<br>`POST /sesi`<br>`PATCH /sesi/{id}` | `reservasi`, `sesi_praktik`, `log_notifikasi`, `audit_logs` | `v_antrean_harian`, `sp_reschedule_reservasi`, `fn_hitung_estimasi_jam` | Complete | 
+| FSD-2.8 | Cari Riwayat & Buka Profil Pasien | `POST /pasien/list`<br>`POST /pasien/{id}/rme/detail` | `pasien`, `kunjungan`, `alergi_kondisi`, `audit_logs` | trigger audit | Complete | 
+| FSD-2.9 | Pemeriksaan & Pencatatan Rekam Medis | `PATCH /reservasi/{id}/status`<br>`POST /pasien/{id}/kunjungan`<br>`PATCH /kunjungan/{id}/catatan` | `kunjungan`, `resep_item`, `item_inventaris`, `riwayat_stok`, `tagihan`, `tagihan_rincian`, `reservasi`, `alergi_kondisi`, `riwayat_harga`, `layanan`, `audit_logs` | `sp_simpan_kunjungan`, `fn_cek_alergi`, `fn_harga_berlaku` | Complete | 
+| FSD-2.10 | Penanganan Peringatan Keselamatan Pasien (Red-Flag) | `POST /pasien/{id}/rme/detail`<br>`POST /pasien/{id}/alergi`<br>`PATCH /alergi/{id}`<br>`POST /pasien/{id}/red-flag/konfirmasi`<br>`POST /pasien/{id}/kunjungan` | `alergi_kondisi`, `resep_item`, `item_inventaris`, `audit_logs` | `sp_simpan_kunjungan`, `fn_cek_alergi`, `fn_harga_berlaku` | Complete | 
+| FSD-2.11 | Cetak / Unduh Ringkasan Rekam Medis (PDF) | `POST /pasien/{id}/rme/export` | `pasien`, `kunjungan`, `alergi_kondisi`, `audit_logs` | trigger audit | Complete | 
+| FSD-2.12 | Catat Pembayaran Kunjungan & Tagihan | `POST /kunjungan/{id}/tagihan/detail`<br>`POST /tagihan/{id}/pembayaran`<br>`POST /tagihan/list` | `tagihan`, `tagihan_rincian`, `pembayaran`, `kunjungan`, `audit_logs` | `sp_catat_pembayaran`, `v_tagihan_belum_lunas` | Complete | 
+| FSD-2.13 | Rekap Pendapatan Harian & Bulanan | `POST /keuangan/rekap/list` | `pembayaran`, `tagihan` | `v_rekap_pendapatan` | Complete | 
+| FSD-2.14 | Kelola Stok Obat & Produk Kesehatan | `POST /inventaris/list`<br>`POST /inventaris`<br>`PATCH /inventaris/{id}`<br>`POST /inventaris/{id}/restock`<br>`POST /inventaris/{id}/riwayat/list` | `item_inventaris`, `riwayat_stok`, `audit_logs` | `v_inventaris_status`, `fn_status_stok`, `sp_restock_item` | Complete | 
+| FSD-2.15 | Kelola Harga & Riwayat Harga Obat, Produk, Layanan | `POST /harga/list`<br>`PUT /harga/{ref_tipe}/{ref_id}`<br>`POST /harga/{ref_tipe}/{ref_id}/riwayat/list` | `riwayat_harga`, `item_inventaris`, `layanan`, `audit_logs` | `v_harga_berlaku`, `fn_harga_berlaku`, `sp_ubah_harga` | Complete | 
+| FSD-2.16 | Tinjau Laporan Operasional & Analisis Efek Harga | `POST /laporan/ringkasan/list`<br>`POST /laporan/tren-layanan/list`<br>`POST /laporan/jam-tersibuk/list`<br>`POST /laporan/perbandingan/list`<br>`POST /laporan/export` | `kunjungan`, `reservasi`, `pembayaran`, `tagihan_rincian`, `riwayat_harga`, `audit_logs` | `v_rekap_kunjungan_harian`, `v_tren_layanan`, `v_jam_tersibuk`, `v_penjualan_item_periode` | Complete | 
+| FSD-2.17 | Kelola Galeri & Testimoni Halaman Publik | `POST /konten/list`<br>`POST /konten`<br>`PATCH /konten/{id}`<br>`DELETE /konten/{id}` | `konten_publik`, `audit_logs` | trigger audit | Complete | 
+| FSD-2.18 | Notifikasi & Pengingat Otomatis | `POST /notifikasi/log/list`<br>`POST /notifikasi/{id}/kirim-ulang` | `log_notifikasi`, `reservasi`, `item_inventaris`, `users`, `audit_logs` | trigger audit | Complete | 
+| FSD-2.19 | Lihat Audit Log Perubahan & Akses Data | `POST /audit-logs/list` | `audit_logs` | `v_audit_log_detail` | Complete | 
+
+## Lampiran B Variabel Lingkungan (`.env`)
+
+| Variabel | Nilai Contoh | Keterangan | 
+| ----- | ----- | ----- | 
+| `NODE_ENV` | `production` | Mode aplikasi | 
+| `PORT` | `3000` | Port Express | 
+| `TZ` | `Asia/Jakarta` | Zona waktu WIB | 
+| `DB_HOST` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `[diisi tim]` | Koneksi SQL Server | 
+| `JWT_SECRET` | `[acak >= 256 bit]` | Kunci penandatangan JWT | 
+| `JWT_EXPIRES_IN` | `1800` | Detik; sesuai FR-047 | 
+| `MAX_FAILED_LOGIN` | `5` | FR-046 | 
+| `LOCKOUT_DURATION` | `900` | Detik (15 menit); FR-046 | 
+| `OTP_TTL` | `600` | Detik (10 menit) | 
+| `RATE_LIMIT_PUBLIC` | `10` | Request per menit per IP | 
+| `WA_API_URL` / `WA_API_TOKEN` | `[diisi tim]` | Gateway pesan pihak ketiga | 
+| `CRON_REMINDER_H1` | `0 8 * * *` | Pengingat H-1 pukul 08:00 | 
+| `CRON_INVENTORY_WEEKLY` | `0 7 * * 1` | Notifikasi inventaris Senin 07:00 | 
+
+## Glossarium
+
+| Istilah | Definisi | 
+| ----- | ----- | 
+| TSD | Technical Specification Document bagaimana sistem dibangun secara teknis | 
+| SP | Stored Procedure: logika basis data tersimpan | 
+| JWT | JSON Web Token: token autentikasi stateless | 
+| RBAC | Role-Based Access Control | 
+| bcrypt | Algoritma hashing kata sandi adaptif; cost $12 = 2^{12}$ iterasi | 
+| `SESSION_CONTEXT` | Fitur SQL Server untuk membawa `user_id` dan IP ke trigger audit | 
+| Append-only | Data hanya boleh ditambah, tidak boleh diubah atau dihapus | 
+| Soft delete | Penonaktifan data (`is_active`/`is_published` $= 0$) tanpa penghapusan fisik | 
+| Filtered index | Indeks SQL Server yang hanya mencakup baris sesuai kondisi | 
+| ERD | Entity Relationship Diagram | 

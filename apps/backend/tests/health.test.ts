@@ -29,7 +29,7 @@ describe('Health & Error Handling Integration Tests', () => {
       error: {
         code: 404,
         errorId: null,
-        message: expect.stringContaining('Route not found'),
+        message: expect.stringContaining('Halaman tidak ditemukan'),
         details: null
       }
     });

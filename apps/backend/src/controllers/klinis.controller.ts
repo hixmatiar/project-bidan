@@ -99,6 +99,11 @@ export const listRme = asyncHandler(async (req, res) => {
   return respond.ok(res, await service.listRme(body));
 });
 
+export const detailRme = asyncHandler(async (req, res) => {
+  const { id } = req.validated?.params as { id: string };
+  return respond.ok(res, await service.detailRme(id));
+});
+
 export default {
   createKunjungan,
   createCatatan,

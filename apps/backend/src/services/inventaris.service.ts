@@ -5,6 +5,7 @@ import type {
   BatchBody,
   ObatBody,
   ObatUpdateBody,
+  ResepListInput,
   ResepPengeluaranBody,
   RestockBody,
   StokListInput
@@ -15,7 +16,11 @@ export class InventarisService {
 
   list(body: StokListInput): Promise<Record<string, unknown>[]> {
     const term = body.q ? `%${body.q}%` : null;
-    return this.repository.listObat(paginate(body.limit, 100, 500), term);
+    const limit = paginate(body.limit, 100, 500);
+    if (body.obat_id) {
+      return this.repository.listObat(limit, term, body.obat_id);
+    }
+    return this.repository.listObat(limit, term);
   }
 
   async createObat(body: ObatBody, stafId: string | null = null): Promise<Record<string, unknown>> {
@@ -97,6 +102,55 @@ export class InventarisService {
   }
 
   async restock(id: string, body: RestockBody, stafId: string | null): Promise<{ batch_id: string; jumlah: number }> {
+    const jenis = body.jenis ?? 'MASUK';
+
+    if (jenis === 'KELUAR') {
+      if (typeof this.repository.prosesMutasiKeluarTransactional === 'function') {
+        const res = await this.repository.prosesMutasiKeluarTransactional({
+          obatId: id,
+          gudangId: body.gudang_id,
+          stafId,
+          jumlah: body.jumlah,
+          keterangan: body.keterangan ?? 'Pengurangan / pemakaian stok medis'
+        });
+        return { batch_id: res.batch_id, jumlah: res.jumlah };
+      }
+
+      if (!(await this.repository.findObat(id))) {
+        throw ApiError.fromCode('ERR-INV-02');
+      }
+      const batches = await this.repository.listBatch(id);
+      const tersedia = batches.reduce((acc, b) => acc + Math.max(0, Number(b['stok'] ?? 0)), 0);
+      if (tersedia <= 0 || body.jumlah > tersedia) {
+        throw ApiError.validation(
+          `Jumlah stok KELUAR (${body.jumlah} unit) lebih dari stok yang tersedia (${tersedia} unit).`,
+          { path: ['jumlah'], obat_id: id, diminta: body.jumlah, tersedia }
+        );
+      }
+      const gudangId =
+        body.gudang_id ||
+        (this.repository.findDefaultGudang
+          ? await this.repository.findDefaultGudang()
+          : '1B398758-84BE-E525-4785-7E975D50FEA7');
+      const targetBatchId = String(batches.find((b) => Number(b['stok'] ?? 0) > 0)?.['batch_id'] ?? '');
+      if (this.repository.reduceStok) {
+        await this.repository.reduceStok(targetBatchId, gudangId, body.jumlah, id);
+      }
+      if (typeof this.repository.adjustStokSaatIni === 'function') {
+        await this.repository.adjustStokSaatIni(id, -body.jumlah);
+      }
+      if (this.repository.addMutasiKeluar) {
+        await this.repository.addMutasiKeluar({
+          batchId: targetBatchId,
+          gudangId,
+          stafId,
+          jumlah: body.jumlah,
+          keterangan: body.keterangan ?? 'Pengurangan / pemakaian stok medis'
+        });
+      }
+      return { batch_id: targetBatchId, jumlah: body.jumlah };
+    }
+
     if (!(await this.repository.findObat(id))) {
       throw ApiError.fromCode('ERR-INV-02');
     }
@@ -115,36 +169,17 @@ export class InventarisService {
       throw ApiError.internal('Gagal membuat batch obat');
     }
 
-    const jenis = body.jenis ?? 'MASUK';
-    if (jenis === 'KELUAR') {
-      if (this.repository.reduceStok) {
-        await this.repository.reduceStok(batchId, gudangId, body.jumlah, id);
-      }
-      if (typeof this.repository.adjustStokSaatIni === 'function') {
-        await this.repository.adjustStokSaatIni(id, -body.jumlah);
-      }
-      if (this.repository.addMutasiKeluar) {
-        await this.repository.addMutasiKeluar({
-          batchId,
-          gudangId,
-          stafId,
-          jumlah: body.jumlah,
-          keterangan: body.keterangan ?? 'Pengurangan / pemakaian stok medis'
-        });
-      }
-    } else {
-      await this.repository.addStok(batchId, gudangId, body.jumlah);
-      if (typeof this.repository.adjustStokSaatIni === 'function') {
-        await this.repository.adjustStokSaatIni(id, body.jumlah);
-      }
-      await this.repository.addMutasi({
-        batchId,
-        gudangId,
-        stafId,
-        jumlah: body.jumlah,
-        keterangan: body.keterangan ?? 'Restock'
-      });
+    await this.repository.addStok(batchId, gudangId, body.jumlah);
+    if (typeof this.repository.adjustStokSaatIni === 'function') {
+      await this.repository.adjustStokSaatIni(id, body.jumlah);
     }
+    await this.repository.addMutasi({
+      batchId,
+      gudangId,
+      stafId,
+      jumlah: body.jumlah,
+      keterangan: body.keterangan ?? 'Restock'
+    });
 
     return { batch_id: batchId, jumlah: body.jumlah };
   }
@@ -182,17 +217,39 @@ export class InventarisService {
     return this.repository.listStokGudang(id);
   }
 
+  listResep(body: ResepListInput): Promise<Record<string, unknown>[]> {
+    return this.repository.listResep({
+      statusPenyerahan: body.status_penyerahan ?? null,
+      kunjunganId: body.kunjungan_id ?? null,
+      limit: paginate(body.limit, 100, 200)
+    });
+  }
+
   async pengeluaranResep(
     id: string,
     body: ResepPengeluaranBody,
     stafId: string | null
-  ): Promise<{ resep_id: string; kode_hasil: number }> {
+  ): Promise<Record<string, unknown>> {
     if (!stafId) {
       throw ApiError.forbidden('Pengeluaran obat memerlukan akun staf');
     }
+    if (typeof this.repository.prosesPenyerahanResep === 'function') {
+      return this.repository.prosesPenyerahanResep({
+        resepId: id,
+        gudangId: body.gudang_id,
+        stafId,
+        kunjunganId: body.kunjungan_id,
+        items: body.items
+      });
+    }
+    const gudangId =
+      body.gudang_id ||
+      (typeof this.repository.findDefaultGudang === 'function'
+        ? await this.repository.findDefaultGudang()
+        : '1B398758-84BE-E525-4785-7E975D50FEA7');
     const kode = await this.repository.pengeluaranResep({
       resepId: id,
-      gudangId: body.gudang_id,
+      gudangId,
       stafId,
       kunjunganId: body.kunjungan_id
     });

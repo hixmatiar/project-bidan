@@ -107,7 +107,7 @@ export const renderOtpEmailHtml = (params: OtpEmailParams): string => {
 
 export const renderPengingatEmailHtml = (params: PengingatEmailParams): string => {
   const namaPasien = escapeHtml(params.namaPasien || 'Pasien');
-  const nomorAntrean = escapeHtml(params.nomorAntrean || 'A-001');
+  const nomorAntrean = escapeHtml(params.nomorAntrean || 'A001');
   const namaLayanan = escapeHtml(params.namaLayanan || 'Pemeriksaan Kebidanan');
   const tanggalKunjungan = escapeHtml(params.tanggalKunjungan || '-');
   const sesiPraktik = escapeHtml(params.sesiPraktik || '08:00 - 12:00 WIB');

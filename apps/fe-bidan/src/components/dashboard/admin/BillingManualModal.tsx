@@ -40,6 +40,10 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
   const [selectedLayananId, setSelectedLayananId] = useState<string>('');
   const [selectedObatId, setSelectedObatId] = useState<string>('');
   const [selectedObatQty, setSelectedObatQty] = useState<number>(1);
+  const [biayaAdministrasi, setBiayaAdministrasi] = useState<number>(0);
+  const [biayaTambahan, setBiayaTambahan] = useState<number>(0);
+  const [diskon, setDiskon] = useState<number>(0);
+  const [catatanPenyesuaian, setCatatanPenyesuaian] = useState<string>('');
   const [billingSubmitting, setBillingSubmitting] = useState<boolean>(false);
 
   const handleAddLayananItem = () => {
@@ -93,8 +97,8 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
       notify('Format ID pasien tidak valid. Silakan pilih ulang pasien dari daftar.', 'error');
       return;
     }
-    if (billingItems.length === 0) {
-      notify('Tambahkan minimal 1 layanan atau obat.', 'error');
+    if (billingItems.length === 0 && biayaAdministrasi <= 0 && biayaTambahan <= 0 && diskon <= 0) {
+      notify('Tambahkan minimal 1 layanan, obat, atau penyesuaian biaya.', 'error');
       return;
     }
 
@@ -108,7 +112,7 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
         subtotal: Number(it.subtotal) || 0
       }));
 
-    if (rincian.length === 0) {
+    if (billingItems.length > 0 && rincian.length === 0) {
       notify('Item layanan atau obat yang dipilih memiliki format ID tidak valid.', 'error');
       return;
     }
@@ -128,12 +132,20 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
 
       await apiClient.post(`/kunjungan/${endpointRefId}/tagihan/detail`, {
         pasien_id: cleanTargetId,
-        rincian
+        rincian,
+        biaya_administrasi: Math.max(0, Number(biayaAdministrasi) || 0),
+        biaya_tambahan: Math.max(0, Number(biayaTambahan) || 0),
+        diskon: Math.max(0, Number(diskon) || 0),
+        catatan_penyesuaian: catatanPenyesuaian.trim() || null
       });
       await onSaved();
       notify(`Rincian tagihan untuk ${billingPatientNama || 'pasien'} berhasil disimpan.`, 'success');
       onClose();
       setBillingItems([]);
+      setBiayaAdministrasi(0);
+      setBiayaTambahan(0);
+      setDiskon(0);
+      setCatatanPenyesuaian('');
     } catch (err) {
       notify(pesanErrorApi(err, 'Gagal menyimpan rincian tagihan.'), 'error');
     } finally {
@@ -149,11 +161,7 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', paddingBottom: '0.75rem', borderBottom: '1px solid #f1f5f9' }}>
           <div>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>Koreksi / Tambah Tagihan Manual</h3>
-            <p style={{ fontSize: '0.78rem', color: '#64748b' }}>
-              Gunakan bila ada penyesuaian item layanan atau obat tambahan di luar tagihan otomatis.
-            </p>
           </div>
-          <button type="button" onClick={() => onClose()} style={{ fontSize: '1.25rem', color: '#64748b' }}>&times;</button>
         </div>
 
         <form onSubmit={handleSaveBilling}>
@@ -198,7 +206,7 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
                 ))}
               </select>
               <button type="button" onClick={handleAddLayananItem} disabled={!selectedLayananId} className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '0.5rem 0.9rem' }}>
-                + Tambah
+                Tambah
               </button>
             </div>
           </div>
@@ -228,7 +236,7 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
                 onChange={(e) => setSelectedObatQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
               />
               <button type="button" onClick={handleAddObatItem} disabled={!selectedObatId} className="btn btn-secondary" style={{ fontSize: '0.8rem', padding: '0.5rem 0.9rem' }}>
-                + Tambah
+                Tambah
               </button>
             </div>
           </div>
@@ -266,10 +274,57 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
             </div>
           )}
 
+          <div className="dash-grid-3" style={{ marginBottom: '0.85rem' }}>
+            <div>
+              <label className="dash-label">Biaya Administrasi (Rp)</label>
+              <input
+                type="number"
+                min="0"
+                className="dash-input tabular-nums"
+                value={biayaAdministrasi || ''}
+                placeholder="0"
+                onChange={(e) => setBiayaAdministrasi(Math.max(0, Number(e.target.value) || 0))}
+              />
+            </div>
+            <div>
+              <label className="dash-label">Biaya Tambahan (Rp)</label>
+              <input
+                type="number"
+                min="0"
+                className="dash-input tabular-nums"
+                value={biayaTambahan || ''}
+                placeholder="0"
+                onChange={(e) => setBiayaTambahan(Math.max(0, Number(e.target.value) || 0))}
+              />
+            </div>
+            <div>
+              <label className="dash-label">Diskon (Rp)</label>
+              <input
+                type="number"
+                min="0"
+                className="dash-input tabular-nums"
+                value={diskon || ''}
+                placeholder="0"
+                onChange={(e) => setDiskon(Math.max(0, Number(e.target.value) || 0))}
+              />
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '0.85rem' }}>
+            <label className="dash-label">Catatan Penyesuaian (Opsional)</label>
+            <input
+              type="text"
+              className="dash-input"
+              placeholder="Contoh: Biaya administrasi loket atau potongan khusus"
+              value={catatanPenyesuaian}
+              onChange={(e) => setCatatanPenyesuaian(e.target.value)}
+            />
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.85rem 1rem', background: '#f8fafc', borderRadius: '8px', marginBottom: '1rem' }}>
-            <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>Total Tambahan</span>
+            <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>Total Penyesuaian</span>
             <span style={{ fontWeight: 800, fontSize: '1.15rem', color: 'var(--color-primary-dark)' }}>
-              Rp {billingItems.reduce((acc, it) => acc + it.subtotal, 0).toLocaleString('id-ID')}
+              Rp {Math.max(0, billingItems.reduce((acc, it) => acc + it.subtotal, 0) + biayaAdministrasi + biayaTambahan - diskon).toLocaleString('id-ID')}
             </span>
           </div>
 
@@ -277,7 +332,11 @@ export const BillingManualModal: React.FC<BillingManualModalProps> = ({
             <button type="button" onClick={() => onClose()} className="btn btn-secondary" disabled={billingSubmitting}>
               Batal
             </button>
-            <button type="submit" className="btn btn-primary" disabled={billingSubmitting || billingItems.length === 0}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={billingSubmitting || (billingItems.length === 0 && biayaAdministrasi <= 0 && biayaTambahan <= 0 && diskon <= 0)}
+            >
               {billingSubmitting ? 'Menyimpan...' : 'Simpan Tagihan'}
             </button>
           </div>

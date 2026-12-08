@@ -16,6 +16,7 @@ export interface MasterDefinition {
   read: Profile[];
   create?: Profile[];
   update?: Profile[];
+  delete?: Profile[];
 }
 
 const uuid = (): z.ZodType => uuidSchema;
@@ -126,8 +127,8 @@ export const MASTER_DEFINITIONS: MasterDefinition[] = [
     },
     fields: {
       unit_id: UUID_OPT(),
-      kode: KODE(),
-      nama: NAMA(),
+      kode: TEXT_OPT(30),
+      nama: field(text(100), true),
       kategori: field(text(30), true),
       satuan: TEXT_OPT(20),
       kode_icd9: TEXT_OPT(20),
@@ -135,7 +136,8 @@ export const MASTER_DEFINITIONS: MasterDefinition[] = [
     },
     read: SEMUA_STAF,
     create: ADMIN_LOKAL,
-    update: ADMIN_LOKAL
+    update: ADMIN_LOKAL,
+    delete: ADMIN_LOKAL
   },
   {
     path: '/paket-layanan',

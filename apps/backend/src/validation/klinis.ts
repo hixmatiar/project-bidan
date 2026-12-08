@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema, uuidSchema } from './common';
+import { dateSchema, todayIsoWib, uuidSchema } from './common';
 
 export const klinisLimitSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional()
@@ -104,6 +104,8 @@ export const rmeSimpanSchema = z.object({
   diastolik: z.coerce.number().optional().default(80),
   nadi: z.coerce.number().optional().default(80),
   suhu: z.coerce.number().optional().default(36.5),
+  frekuensi_napas: z.coerce.number().optional().default(20),
+  spo2: z.coerce.number().optional().default(98),
   berat_badan: z.coerce.number().optional().default(55),
   tinggi_badan: z.coerce.number().optional().default(155),
   djj: z.coerce.number().optional(),
@@ -116,11 +118,28 @@ export const rmeSimpanSchema = z.object({
   tindakan_resep: z.string().optional(),
   protokol_tambahan: z.string().optional(),
   catatan_edukasi: z.string().optional(),
-  tgl_kontrol_ulang: z.string().optional(),
+  tgl_kontrol_ulang: z
+    .string()
+    .optional()
+    .refine((val) => !val || (/^\d{4}-\d{2}-\d{2}$/.test(val) && val >= todayIsoWib()), {
+      message: 'Tanggal kontrol ulang tidak boleh di masa lalu dan harus berformat YYYY-MM-DD'
+    }),
   layanan_id: uuidSchema.optional(),
   layanan_ids: z.array(uuidSchema).optional().default([]),
   override_alergi: z.boolean().optional().default(false),
   alasan_override: z.string().max(500).optional(),
+  alergi_baru: z
+    .array(
+      z.object({
+        kategori: z.enum(['ALERGI_OBAT', 'KEHAMILAN_RISIKO_TINGGI', 'PENYAKIT_BAWAAN']).or(z.string().min(1).max(30)),
+        nama: z.string().trim().min(1, 'Nama alergi/kondisi wajib diisi').max(100, 'Maksimal 100 karakter'),
+        obat_id: uuidSchema.optional().nullable(),
+        keterangan: z.string().max(255).optional().nullable()
+      })
+    )
+    .optional()
+    .default([]),
+  alergi_nonaktif: z.array(uuidSchema).optional().default([]),
   resep_obat: z
     .array(
       z.object({

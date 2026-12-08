@@ -7,6 +7,7 @@ export interface MasterHandlers {
   list: RequestHandler;
   create: RequestHandler;
   update: RequestHandler;
+  remove: RequestHandler;
 }
 
 /**
@@ -19,13 +20,17 @@ export const createMasterHandlers = (service: MasterService): MasterHandlers => 
     return respond.ok(res, await service.list(limit, offset));
   }),
   create: asyncHandler(async (req, res) => {
-    const row = await service.create((req.validated?.body ?? {}) as Record<string, unknown>);
+    const row = await service.create((req.validated?.body ?? {}) as Record<string, unknown>, req.auth);
     return respond.created(res, row);
   }),
   update: asyncHandler(async (req, res) => {
     const { id } = req.validated?.params as { id: string };
-    const row = await service.update(id, (req.validated?.body ?? {}) as Record<string, unknown>);
+    const row = await service.update(id, (req.validated?.body ?? {}) as Record<string, unknown>, req.auth);
     return respond.ok(res, row);
+  }),
+  remove: asyncHandler(async (req, res) => {
+    const { id } = req.validated?.params as { id: string };
+    return respond.ok(res, await service.remove(id, req.auth));
   })
 });
 

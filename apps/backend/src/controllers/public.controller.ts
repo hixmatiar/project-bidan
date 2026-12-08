@@ -2,6 +2,7 @@ import { asyncHandler } from '../middleware/asyncHandler';
 import respond from '../http/respond';
 import { PublicService } from '../services/public.service';
 import type {
+  AntreanListInput,
   CekPasienInput,
   KontenListInput,
   LayananListInput,
@@ -25,6 +26,11 @@ export const listJadwal = asyncHandler(async (req, res) => {
   return respond.ok(res, await service.listJadwal(body.limit, body.unit_id));
 });
 
+export const listAntreanPublik = asyncHandler(async (req, res) => {
+  const body = req.validated?.body as AntreanListInput;
+  return respond.ok(res, await service.listAntreanPublik(body.tanggal, body.layanan_id));
+});
+
 export const cekPasien = asyncHandler(async (req, res) => {
   const body = req.validated?.body as CekPasienInput;
   return respond.ok(res, await service.cekPasien(body.nik, body.no_rm));
@@ -39,6 +45,7 @@ export default {
   listKonten,
   listLayanan,
   listJadwal,
+  listAntreanPublik,
   cekPasien,
   createReservasi
 };

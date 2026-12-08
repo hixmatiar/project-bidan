@@ -4,9 +4,11 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SmoothScrollProvider } from './components/SmoothScrollProvider';
 import { session } from './api/client';
+import type { LayananItem } from './api/types';
 import './styles.css';
 
 type AppView = 'home' | 'login' | 'dashboard';
+const POST_LOGIN_INTENT_KEY = 'bidan_post_login_intent';
 
 export function App() {
   const [currentView, setCurrentView] = useState<AppView>('home');
@@ -14,6 +16,9 @@ export function App() {
   const [initialLoginRole, setInitialLoginRole] = useState<'superadmin' | 'admin' | 'bidan' | 'pasien'>('admin');
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(session.bacaToken()));
   const [userName, setUserName] = useState<string>(() => localStorage.getItem('bidan_user_nama') || '');
+  const [pendingBookingLayanan, setPendingBookingLayanan] = useState<LayananItem | null>(null);
+  const [autoOpenBooking, setAutoOpenBooking] = useState<boolean>(false);
+  const [detailKontenId, setDetailKontenId] = useState<string | null>(null);
 
   useEffect(() => {
     const syncRouteAndSession = () => {
@@ -27,7 +32,12 @@ export function App() {
       }
 
       const path = window.location.pathname;
-      if (path === '/login') {
+      const edukasiMatch = path.match(/^\/edukasi\/([^/]+)\/?$/);
+      if (edukasiMatch) {
+        setDetailKontenId(decodeURIComponent(edukasiMatch[1] ?? ''));
+        setCurrentView('home');
+      } else if (path === '/login') {
+        setDetailKontenId(null);
         if (token && savedRole) {
           setCurrentView('dashboard');
           window.history.replaceState({}, '', '/app/dashboard');
@@ -35,12 +45,14 @@ export function App() {
           setCurrentView('login');
         }
       } else if (path === '/app' || path.startsWith('/app/')) {
+        setDetailKontenId(null);
         if (token) {
           setCurrentView('dashboard');
         } else {
           setCurrentView('login');
         }
       } else {
+        setDetailKontenId(null);
         setCurrentView('home');
       }
     };
@@ -64,8 +76,26 @@ export function App() {
     setActiveRole(role);
     setIsAuthenticated(true);
     setUserName(localStorage.getItem('bidan_user_nama') || '');
+
+    const rawIntent = sessionStorage.getItem(POST_LOGIN_INTENT_KEY);
+    sessionStorage.removeItem(POST_LOGIN_INTENT_KEY);
+    if (rawIntent === 'reservasi') {
+      setAutoOpenBooking(true);
+      setCurrentView('home');
+      window.history.pushState({}, '', '/');
+      return;
+    }
+
     setCurrentView('dashboard');
     window.history.pushState({}, '', '/app/dashboard');
+  };
+
+  const handleRequireLoginForBooking = (layanan: LayananItem | null) => {
+    sessionStorage.setItem(POST_LOGIN_INTENT_KEY, 'reservasi');
+    setPendingBookingLayanan(layanan);
+    setInitialLoginRole('pasien');
+    setCurrentView('login');
+    window.history.pushState({}, '', '/login');
   };
 
   const handleLogout = async () => {
@@ -106,6 +136,20 @@ export function App() {
     window.history.pushState({}, '', '/');
   };
 
+  const handleOpenKontenDetail = (id: string) => {
+    setDetailKontenId(id);
+    setCurrentView('home');
+    window.history.pushState({}, '', `/edukasi/${encodeURIComponent(id)}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBackFromDetail = () => {
+    setDetailKontenId(null);
+    setCurrentView('home');
+    window.history.pushState({}, '', '/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <SmoothScrollProvider activeViewKey={currentView}>
       <div className="app-root">
@@ -116,6 +160,13 @@ export function App() {
             userName={userName}
             onGoToDashboard={handleGoToDashboard}
             onLogout={handleLogout}
+            onRequireLoginForBooking={handleRequireLoginForBooking}
+            autoOpenBooking={autoOpenBooking}
+            initialSelectedLayanan={pendingBookingLayanan}
+            onAutoOpenHandled={() => setAutoOpenBooking(false)}
+            detailKontenId={detailKontenId}
+            onOpenKontenDetail={handleOpenKontenDetail}
+            onBackFromDetail={handleBackFromDetail}
           />
         )}
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { AuditLogItem } from '../../api/types';
 import { NotifyFn, formatAktivitasManusia } from './helpers';
+import { Pagination } from '../common/Pagination';
 
 interface SuperadminAuditViewProps {
   notify: NotifyFn;
@@ -212,33 +213,15 @@ export const SuperadminAuditView: React.FC<SuperadminAuditViewProps> = ({ notify
         </div>
 
         {totalAuditPages > 1 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.85rem 1.25rem', borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.8rem', color: '#64748b' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.25rem 1.25rem', borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.8rem', color: '#64748b' }}>
             <span>
               Menampilkan {Math.min((auditPage - 1) * auditPerPage + 1, filteredAuditLogs.length)}–{Math.min(auditPage * auditPerPage, filteredAuditLogs.length)} dari {filteredAuditLogs.length} baris
             </span>
-            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-              <button
-                type="button"
-                disabled={auditPage === 1}
-                onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
-                className="btn btn-secondary"
-                style={{ padding: '0.3rem 0.7rem', fontSize: '0.75rem' }}
-              >
-                Sebelumnya
-              </button>
-              <span style={{ fontWeight: 700, color: '#0f172a', padding: '0 0.4rem' }}>
-                {auditPage} / {totalAuditPages}
-              </span>
-              <button
-                type="button"
-                disabled={auditPage === totalAuditPages}
-                onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}
-                className="btn btn-secondary"
-                style={{ padding: '0.3rem 0.7rem', fontSize: '0.75rem' }}
-              >
-                Selanjutnya
-              </button>
-            </div>
+            <Pagination
+              currentPage={auditPage}
+              totalPages={totalAuditPages}
+              onPageChange={setAuditPage}
+            />
           </div>
         )}
       </div>

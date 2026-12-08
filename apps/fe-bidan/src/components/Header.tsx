@@ -87,6 +87,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Desktop Navigation Links (Clean, No-Wrap) */}
           <ul className="nav-menu">
             <li><a href="#beranda" className="nav-link">Beranda</a></li>
+            <li><a href="#profil" className="nav-link">Profil</a></li>
             <li><a href="#layanan" className="nav-link">Layanan</a></li>
             <li><a href="#jadwal" className="nav-link">Jadwal &amp; Antrean</a></li>
             <li><a href="#fasilitas" className="nav-link">Fasilitas</a></li>
@@ -160,6 +161,12 @@ export const Header: React.FC<HeaderProps> = ({
                   <a href="#beranda" className="mobile-nav-link" onClick={closeMobileMenu}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                     <span>Beranda</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="#profil" className="mobile-nav-link" onClick={closeMobileMenu}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+                    <span>Profil Bidan</span>
                   </a>
                 </li>
                 <li>

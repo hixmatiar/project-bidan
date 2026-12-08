@@ -431,6 +431,8 @@ export class KlinisRepository {
     diastolik?: number;
     nadi?: number;
     suhu?: number;
+    frekuensi_napas?: number;
+    spo2?: number;
     berat_badan?: number;
     tinggi_badan?: number;
     djj?: number;
@@ -454,6 +456,13 @@ export class KlinisRepository {
     layanan_ids?: string[];
     override_alergi?: boolean;
     alasan_override?: string;
+    alergi_baru?: Array<{
+      kategori: string;
+      nama: string;
+      obat_id?: string | null;
+      keterangan?: string | null;
+    }>;
+    alergi_nonaktif?: string[];
     resep_obat?: Array<{
       obat_id: string;
       qty: number;
@@ -499,6 +508,52 @@ export class KlinisRepository {
         }
       }
       const resepItems = [...consolidatedObatMap.values()];
+
+      // 2b. Proses perubahan alergi & kondisi khusus DI DALAM transaksi yang sama sebelum cek resep
+      const insertedAlergiIds: string[] = [];
+      for (const nonaktifId of input.alergi_nonaktif ?? []) {
+        await db.queryInTx(
+          tx,
+          `UPDATE [Alergi_Kondisi]
+              SET aktif = 0
+            WHERE alergi_id = @aid AND pasien_id = @pid`,
+          { aid: nonaktifId, pid: input.pasien_id }
+        );
+      }
+
+      if ((input.alergi_baru ?? []).length > 0) {
+        let dicatatOleh = input.stafId ?? input.staf_id ?? null;
+        if (!dicatatOleh) {
+          const stafDef = await db.queryInTx<{ staf_id: string }>(
+            tx,
+            `SELECT TOP 1 staf_id FROM [Staf] WHERE aktif = 1 ORDER BY nama ASC`
+          );
+          dicatatOleh = stafDef.recordset[0]?.staf_id ?? null;
+        }
+        if (dicatatOleh) {
+          for (const al of input.alergi_baru ?? []) {
+            const aid = randomUUID().toUpperCase();
+            await db.queryInTx(
+              tx,
+              `INSERT INTO [Alergi_Kondisi]
+                 (alergi_id, pasien_id, obat_id, dicatat_oleh, kategori, nama, keterangan, aktif, kunjungan_id)
+               VALUES
+                 (@aid, @pid, @oid, @sid, @kat, @nama, @ket, 1, @kid)`,
+              {
+                aid,
+                pid: input.pasien_id,
+                oid: al.obat_id ?? null,
+                sid: dicatatOleh,
+                kat: al.kategori,
+                nama: al.nama.trim(),
+                ket: al.keterangan ?? null,
+                kid: input.kunjungan_id ?? null
+              }
+            );
+            insertedAlergiIds.push(aid);
+          }
+        }
+      }
 
       // 3. Pengecekan Red-Flag Alergi Obat (Alergi_Kondisi) sebelum menulis apa pun
       if (resepItems.length > 0) {
@@ -608,18 +663,6 @@ export class KlinisRepository {
         );
         resolvedReservasiId = rsvCheck.recordset[0]?.reservasi_id ?? null;
         resolvedReservasiLayananId = rsvCheck.recordset[0]?.layanan_id ?? null;
-      } else {
-        const openRsv = await db.queryInTx<{ reservasi_id: string; layanan_id: string }>(
-          tx,
-          `SELECT TOP 1 reservasi_id, layanan_id
-             FROM [Reservasi]
-            WHERE pasien_id = @pid
-              AND status IN ('MENUNGGU', 'DIPANGGIL')
-            ORDER BY created_at DESC`,
-          { pid: input.pasien_id }
-        );
-        resolvedReservasiId = openRsv.recordset[0]?.reservasi_id ?? null;
-        resolvedReservasiLayananId = openRsv.recordset[0]?.layanan_id ?? null;
       }
 
       const traceRootKunjungan = async (startId: string): Promise<string> => {
@@ -791,6 +834,15 @@ export class KlinisRepository {
         rootKunjunganId = kunjunganId;
       }
 
+      // Tautkan alergi baru pada kunjungan ini (dalam transaksi yang sama)
+      for (const aid of insertedAlergiIds) {
+        await db.queryInTx(
+          tx,
+          `UPDATE [Alergi_Kondisi] SET kunjungan_id = @kid WHERE alergi_id = @aid`,
+          { kid: kunjunganId, aid }
+        );
+      }
+
       // 6. Simpan Pemeriksaan, Tanda_Vital, dan Dokumen_Medis
       const resolvedPrimaryDiag = await this.#resolveOrCreateDiagnosaInTx(tx, {
         diagnosaId: input.diagnosa_id,
@@ -804,7 +856,7 @@ export class KlinisRepository {
         `INSERT INTO [Pemeriksaan]
            (pemeriksaan_id, kunjungan_id, staf_id, keluhan, pemeriksaan_fisik, asesmen, rencana, catatan_bebas, waktu)
          VALUES
-           (@pemId, @kid, @sid, @keluhan, @fisik, @asesmen, @rencana, @catatan, SYSDATETIME())`,
+           (@pemId, @kid, @sid, @keluhan, @fisik, @asesmen, @rencana, @catatan, DATEADD(HOUR, 7, SYSUTCDATETIME()))`,
         {
           pemId: pemeriksaanId,
           kid: kunjunganId,
@@ -822,7 +874,7 @@ export class KlinisRepository {
         `INSERT INTO [Tanda_Vital]
            (vital_id, pemeriksaan_id, sistolik, diastolik, nadi, suhu, frekuensi_napas, spo2, berat_badan, tinggi_badan, waktu)
          VALUES
-           (@vitId, @pemId, @sis, @dia, @nadi, @suhu, 20, 98, @bb, @tb, SYSDATETIME())`,
+           (@vitId, @pemId, @sis, @dia, @nadi, @suhu, @rr, @spo2, @bb, @tb, DATEADD(HOUR, 7, SYSUTCDATETIME()))`,
         {
           vitId: randomUUID().toUpperCase(),
           pemId: pemeriksaanId,
@@ -830,6 +882,8 @@ export class KlinisRepository {
           dia: input.diastolik ?? 80,
           nadi: input.nadi ?? 80,
           suhu: input.suhu ?? 36.5,
+          rr: input.frekuensi_napas ?? 20,
+          spo2: input.spo2 ?? 98,
           bb: input.berat_badan ?? 55,
           tb: input.tinggi_badan ?? 155
         }
@@ -1008,16 +1062,22 @@ export class KlinisRepository {
         }
       }
 
-      // 10. Tulis Resep, Resep_Detail, Pengeluaran_Obat, Pemotongan Stok_Batch FEFO, dan Mutasi_Stok ('PAKAI')
+      // 10. Tulis Resep & Resep_Detail terpisah dari penyerahan obat (stok PMB & tagihan obat TIDAK berubah saat resep ditulis)
       let resepId: string | null = null;
+      const resepRingkasan: Array<{
+        obat_id: string;
+        qty_diminta: number;
+        stok_tersedia: number;
+        status_penyerahan: string;
+      }> = [];
       if (resepItems.length > 0) {
         resepId = randomUUID().toUpperCase();
         await db.queryInTx(
           tx,
           `INSERT INTO [Resep]
-             (resep_id, kunjungan_id, staf_id, tanggal, status, override_alergi, alasan_override)
+             (resep_id, kunjungan_id, staf_id, tanggal, status, status_penyerahan, override_alergi, alasan_override)
            VALUES
-             (@rid, @kid, @sid, CAST(@tglVisit AS DATE), 'DISERAHKAN', @ovr, @alasan)`,
+             (@rid, @kid, @sid, CAST(@tglVisit AS DATE), 'MENUNGGU_PENYERAHAN', 'BELUM_DISERAHKAN', @ovr, @alasan)`,
           {
             rid: resepId,
             kid: kunjunganId,
@@ -1029,10 +1089,29 @@ export class KlinisRepository {
         );
 
         for (const item of resepItems) {
+          const stokRes = await db.queryInTx<{ total_batch: number; stok_col: number }>(
+            tx,
+            `SELECT ISNULL((
+                      SELECT CAST(SUM(sb.jumlah) AS DECIMAL(12,2))
+                        FROM [Stok_Batch] sb
+                        INNER JOIN [Batch_Obat] b ON b.batch_id = sb.batch_id
+                       WHERE b.obat_id = @oid
+                         AND b.tgl_kedaluwarsa >= CAST(SYSDATETIME() AS DATE)
+                         AND sb.jumlah > 0
+                    ), 0) AS total_batch,
+                    ISNULL((SELECT stok_saat_ini FROM [Obat] WHERE obat_id = @oid), 0) AS stok_col`,
+            { oid: item.obat_id }
+          );
+          const totalBatch = Number(stokRes.recordset[0]?.total_batch ?? 0);
+          const stokCol = Number(stokRes.recordset[0]?.stok_col ?? 0);
+          const stokTersedia = totalBatch > 0 ? totalBatch : Math.max(0, stokCol);
+
           await db.queryInTx(
             tx,
-            `INSERT INTO [Resep_Detail] (resep_id, obat_id, jumlah, aturan_pakai)
-             VALUES (@rid, @oid, @qty, @aturan)`,
+            `INSERT INTO [Resep_Detail]
+               (resep_id, obat_id, jumlah, aturan_pakai, qty_diserahkan, qty_ditebus_luar, status_penyerahan, sumber_pemenuhan)
+             VALUES
+               (@rid, @oid, @qty, @aturan, 0, 0, 'BELUM_DISERAHKAN', NULL)`,
             {
               rid: resepId,
               oid: item.obat_id,
@@ -1041,88 +1120,12 @@ export class KlinisRepository {
             }
           );
 
-          // Kunci baris Stok_Batch yang belum kedaluwarsa & urutkan secara FEFO (kedaluwarsa terdekat lebih dulu)
-          const batchRes = await db.queryInTx<{
-            batch_id: string;
-            gudang_id: string;
-            jumlah: number;
-          }>(
-            tx,
-            `SELECT sb.batch_id, sb.gudang_id, sb.jumlah
-               FROM [Stok_Batch] sb WITH (UPDLOCK, ROWLOCK)
-               INNER JOIN [Batch_Obat] b ON b.batch_id = sb.batch_id
-              WHERE b.obat_id = @oid
-                AND b.tgl_kedaluwarsa >= CAST(SYSDATETIME() AS DATE)
-                AND sb.jumlah > 0
-              ORDER BY b.tgl_kedaluwarsa ASC, b.tgl_masuk ASC, sb.batch_id ASC`,
-            { oid: item.obat_id }
-          );
-
-          const totalTersedia = batchRes.recordset.reduce((acc, b) => acc + Number(b.jumlah), 0);
-          if (totalTersedia < item.qty) {
-            throw ApiError.fromCode('ERR-INV-01', {
-              obat_id: item.obat_id,
-              diminta: item.qty,
-              tersedia: totalTersedia
-            });
-          }
-
-          let sisa = item.qty;
-          for (const batch of batchRes.recordset) {
-            if (sisa <= 0) break;
-            const ambil = Math.min(sisa, Number(batch.jumlah));
-            if (ambil <= 0) continue;
-
-            const upd = await db.queryInTx(
-              tx,
-              `UPDATE [Stok_Batch]
-                  SET jumlah = jumlah - @ambil
-                WHERE batch_id = @bid
-                  AND gudang_id = @gid
-                  AND jumlah >= @ambil`,
-              { ambil, bid: batch.batch_id, gid: batch.gudang_id }
-            );
-            if ((upd.rowsAffected[0] ?? 0) === 0) {
-              throw ApiError.fromCode('ERR-INV-01', { obat_id: item.obat_id });
-            }
-
-            await db.queryInTx(
-              tx,
-              `INSERT INTO [Pengeluaran_Obat]
-                 (pengeluaran_id, resep_id, obat_id, batch_id, gudang_id, apoteker_staf_id, jumlah, waktu)
-               VALUES
-                 (@pengId, @rid, @oid, @bid, @gid, @sid, @ambil, SYSDATETIME())`,
-              {
-                pengId: randomUUID().toUpperCase(),
-                rid: resepId,
-                oid: item.obat_id,
-                bid: batch.batch_id,
-                gid: batch.gudang_id,
-                sid: effectiveStafId,
-                ambil
-              }
-            );
-
-            await db.queryInTx(
-              tx,
-              `INSERT INTO [Mutasi_Stok]
-                 (mutasi_id, batch_id, gudang_id, kunjungan_id, staf_id, jenis, jumlah, waktu, keterangan)
-               VALUES
-                 (@mutId, @bid, @gid, @kid, @sid, 'PAKAI', @negAmbil, SYSDATETIME(), N'Pemakaian resep RME')`,
-              {
-                mutId: randomUUID().toUpperCase(),
-                bid: batch.batch_id,
-                gid: batch.gudang_id,
-                kid: kunjunganId,
-                sid: effectiveStafId,
-                negAmbil: -ambil
-              }
-            );
-
-            sisa -= ambil;
-          }
-
-          affectedObatIdsForSync.add(item.obat_id);
+          resepRingkasan.push({
+            obat_id: item.obat_id,
+            qty_diminta: item.qty,
+            stok_tersedia: stokTersedia,
+            status_penyerahan: 'BELUM_DISERAHKAN'
+          });
         }
       }
 
@@ -1153,15 +1156,6 @@ export class KlinisRepository {
               AND status IN ('MENUNGGU', 'DIPANGGIL')`,
           { rsvId: resolvedReservasiId }
         );
-      } else {
-        await db.queryInTx(
-          tx,
-          `UPDATE [Reservasi]
-              SET status = 'SELESAI'
-            WHERE pasien_id = @pid
-              AND status IN ('MENUNGGU', 'DIPANGGIL')`,
-          { pid: input.pasien_id }
-        );
       }
 
       const tagRes = await db.queryInTx<{
@@ -1191,7 +1185,13 @@ export class KlinisRepository {
       }
 
       if (tagihanStatus !== 'LUNAS') {
-        await db.queryInTx(tx, `DELETE FROM [Tagihan_Rincian] WHERE tagihan_id = @tid`, { tid: tagihanId });
+        await db.queryInTx(
+          tx,
+          `DELETE FROM [Tagihan_Rincian]
+            WHERE tagihan_id = @tid
+              AND (obat_id IS NULL OR @isKor = 1)`,
+          { tid: tagihanId, isKor: koreksiDariId ? 1 : 0 }
+        );
 
         for (const lid of uniqueLayananIds) {
           const hrgLayRes = await db.queryInTx<{ harga: number }>(
@@ -1218,40 +1218,18 @@ export class KlinisRepository {
           );
         }
 
-        for (const item of resepItems) {
-          let hargaObat = item.harga_satuan && item.harga_satuan > 0 ? Number(item.harga_satuan) : 0;
-          if (hargaObat <= 0) {
-            const hrgObtRes = await db.queryInTx<{ harga_jual: number }>(
-              tx,
-              `SELECT TOP 1 harga_jual
-                 FROM [Harga_Obat]
-                WHERE obat_id = @oid
-                  AND berlaku_dari <= CAST(@tglVisit AS DATE)
-                  AND (berlaku_sampai IS NULL OR berlaku_sampai >= CAST(@tglVisit AS DATE))
-                ORDER BY berlaku_dari DESC`,
-              { oid: item.obat_id, tglVisit: tglVisitIso }
-            );
-            hargaObat = Number(hrgObtRes.recordset[0]?.harga_jual ?? 0);
-          }
-
-          await db.queryInTx(
-            tx,
-            `INSERT INTO [Tagihan_Rincian] (rincian_id, tagihan_id, layanan_id, obat_id, paket_id, qty, harga_satuan, subtotal)
-             VALUES (@rid, @tid, NULL, @oid, NULL, @qty, @hrg, CAST(@hrg * @qty AS DECIMAL(14,2)))`,
-            {
-              rid: randomUUID().toUpperCase(),
-              tid: tagihanId,
-              oid: item.obat_id,
-              qty: item.qty,
-              hrg: hargaObat
-            }
-          );
-        }
+        // Catatan: Item obat pada resep TIDAK dimasukkan otomatis ke Tagihan_Rincian saat RME disimpan.
+        // Tagihan obat PMB hanya terbentuk saat obat benar-benar diserahkan dari PMB melalui modul Penyerahan Obat.
 
         const sumRes = await db.queryInTx<{ total: number }>(
           tx,
-          `SELECT CAST(ISNULL(SUM(subtotal), 0) AS DECIMAL(14,2)) AS total
-             FROM [Tagihan_Rincian]
+          `SELECT CAST(
+                    ISNULL((SELECT SUM(subtotal) FROM [Tagihan_Rincian] WHERE tagihan_id = @tid), 0)
+                    + ISNULL(biaya_administrasi, 0)
+                    + ISNULL(biaya_tambahan, 0)
+                    - ISNULL(diskon, 0)
+                  AS DECIMAL(14,2)) AS total
+             FROM [Tagihan]
             WHERE tagihan_id = @tid`,
           { tid: tagihanId }
         );
@@ -1277,6 +1255,7 @@ export class KlinisRepository {
         kunjungan_id: kunjunganId,
         koreksi_dari_id: koreksiDariId,
         resep_id: resepId,
+        resep_items: resepRingkasan,
         diagnosa_id: resolvedPrimaryDiag.diagnosaId,
         kode_icd: resolvedPrimaryDiag.kodeIcd,
         diagnosa: resolvedPrimaryDiag.nama,
@@ -1289,11 +1268,18 @@ export class KlinisRepository {
 
   async listRme(limit: number, pasienId?: string): Promise<Record<string, unknown>[]> {
     const result = await db.query<Record<string, unknown>>(
-      `SELECT TOP (@limit)
-              pem.pemeriksaan_id AS id,
+      `DECLARE @pid UNIQUEIDENTIFIER = TRY_CAST(@pasien_id AS UNIQUEIDENTIFIER);
+       WITH TopPem AS (
+         SELECT TOP (@limit) pem.pemeriksaan_id, pem.kunjungan_id, pem.staf_id, pem.waktu
+           FROM [Pemeriksaan] pem
+           JOIN [Kunjungan] k ON k.kunjungan_id = pem.kunjungan_id
+          WHERE (@pid IS NULL OR k.pasien_id = @pid)
+          ORDER BY pem.waktu DESC
+       )
+       SELECT tp.pemeriksaan_id AS id,
               k.kunjungan_id,
               k.koreksi_dari_id,
-              CONVERT(VARCHAR(16), pem.waktu, 120) AS waktu,
+              CONVERT(VARCHAR(19), tp.waktu, 126) + '+07:00' AS waktu,
               p.pasien_id,
               p.nama AS pasien_nama,
               p.nik,
@@ -1305,17 +1291,35 @@ export class KlinisRepository {
               CONCAT(tv.sistolik, '/', tv.diastolik, ' mmHg') AS tekanan_darah,
               pem.keluhan,
               pem.pemeriksaan_fisik,
-              COALESCE(dm.no_dokumen, 'RME-' + RIGHT(CAST(pem.pemeriksaan_id AS VARCHAR(36)), 6)) AS no_dokumen,
+              COALESCE(dm.no_dokumen, 'RME-' + RIGHT(CAST(tp.pemeriksaan_id AS VARCHAR(36)), 6)) AS no_dokumen,
               dm.isi AS isi_dokumen,
+              ISNULL(st.nama, N'Bidan Praktik') AS dokter_nama,
+              CASE WHEN LEN(LTRIM(RTRIM(ISNULL(pem.keluhan, N'')))) > 0
+                    AND LEN(LTRIM(RTRIM(ISNULL(pem.pemeriksaan_fisik, N'')))) > 0
+                    AND (diagUtama.diagnosa_id IS NOT NULL OR LEN(LTRIM(RTRIM(ISNULL(pem.asesmen, N'')))) > 0)
+                    AND LEN(LTRIM(RTRIM(ISNULL(pem.rencana, N'')))) > 0
+                   THEN 'LENGKAP' ELSE 'BELUM_LENGKAP' END AS status_kelengkapan,
               CASE WHEN EXISTS (
                 SELECT 1 FROM [Kunjungan] k_kor
                  WHERE k_kor.koreksi_dari_id = k.kunjungan_id AND k_kor.status <> 'BATAL'
               ) THEN 1 ELSE 0 END AS sudah_dikoreksi
-         FROM [Pemeriksaan] pem
-         JOIN [Kunjungan] k ON k.kunjungan_id = pem.kunjungan_id
+         FROM TopPem tp
+         JOIN [Pemeriksaan] pem ON pem.pemeriksaan_id = tp.pemeriksaan_id
+         JOIN [Kunjungan] k ON k.kunjungan_id = tp.kunjungan_id
          JOIN [Pasien] p ON p.pasien_id = k.pasien_id
-         LEFT JOIN [Tanda_Vital] tv ON tv.pemeriksaan_id = pem.pemeriksaan_id
-         LEFT JOIN [Dokumen_Medis] dm ON dm.kunjungan_id = k.kunjungan_id AND dm.jenis = 'RME'
+         LEFT JOIN [Staf] st ON st.staf_id = tp.staf_id
+         OUTER APPLY (
+           SELECT TOP 1 tv1.sistolik, tv1.diastolik
+             FROM [Tanda_Vital] tv1
+            WHERE tv1.pemeriksaan_id = tp.pemeriksaan_id
+            ORDER BY tv1.waktu DESC
+         ) tv
+         OUTER APPLY (
+           SELECT TOP 1 dm1.no_dokumen, dm1.isi
+             FROM [Dokumen_Medis] dm1
+            WHERE dm1.kunjungan_id = k.kunjungan_id AND dm1.jenis = 'RME'
+            ORDER BY dm1.tgl_terbit DESC
+         ) dm
          OUTER APPLY (
            SELECT TOP 1 d.diagnosa_id, d.kode_icd, d.nama
              FROM [Kunjungan_Diagnosa] kd
@@ -1323,11 +1327,238 @@ export class KlinisRepository {
             WHERE kd.kunjungan_id = k.kunjungan_id
             ORDER BY CASE WHEN kd.jenis = 'UTAMA' THEN 0 ELSE 1 END ASC
          ) diagUtama
-        WHERE (@pasien_id IS NULL OR p.pasien_id = @pasien_id)
-        ORDER BY pem.waktu DESC`,
+        ORDER BY tp.waktu DESC`,
       { limit, pasien_id: pasienId ?? null }
     );
     return result.recordset;
+  }
+
+  async getRmeDetail(id: string): Promise<Record<string, unknown> | null> {
+    const headerRes = await db.query<Record<string, unknown>>(
+      `DECLARE @uid UNIQUEIDENTIFIER = TRY_CAST(@id AS UNIQUEIDENTIFIER);
+       DECLARE @targetPemId UNIQUEIDENTIFIER = (
+         SELECT TOP 1 cand.pemeriksaan_id
+           FROM (
+             SELECT pemeriksaan_id, waktu, 0 AS prio
+               FROM [Pemeriksaan]
+              WHERE pemeriksaan_id = @uid
+             UNION ALL
+             SELECT TOP 1 pemeriksaan_id, waktu, 1 AS prio
+               FROM [Pemeriksaan]
+              WHERE kunjungan_id = @uid
+              ORDER BY waktu DESC
+           ) cand
+          ORDER BY cand.prio ASC, cand.waktu DESC
+       );
+       SELECT TOP 1
+              pem.pemeriksaan_id,
+              k.kunjungan_id,
+              k.koreksi_dari_id,
+              k.status AS status_kunjungan,
+              k.jenis_kunjungan,
+              CONVERT(VARCHAR(19), pem.waktu, 126) + '+07:00' AS waktu_pemeriksaan,
+              korInfo.waktu_koreksi AS waktu_diperbarui,
+              p.pasien_id,
+              p.no_rm,
+              RTRIM(p.nik) AS nik,
+              p.nama AS pasien_nama,
+              p.jenis_kelamin,
+              CONVERT(VARCHAR(10), p.tgl_lahir, 23) AS tgl_lahir,
+              p.no_telepon,
+              p.alamat,
+              ISNULL(p.jenis_pembayaran, 'MANDIRI') AS jenis_pembayaran,
+              st.staf_id AS dokter_staf_id,
+              ISNULL(st.nama, N'Bidan Praktik') AS dokter_nama,
+              ISNULL(pr.nama, N'Bidan') AS dokter_profesi,
+              ISNULL(u.nama, N'Praktik Mandiri Bidan') AS unit_nama,
+              COALESCE(dm.no_dokumen, 'RME-' + RIGHT(CAST(pem.pemeriksaan_id AS VARCHAR(36)), 6)) AS no_dokumen,
+              dm.isi AS dokumen_isi,
+              pem.keluhan,
+              pem.pemeriksaan_fisik,
+              pem.asesmen,
+              pem.rencana,
+              pem.catatan_bebas,
+              tv.sistolik,
+              tv.diastolik,
+              tv.nadi,
+              tv.suhu,
+              tv.frekuensi_napas,
+              tv.spo2,
+              tv.berat_badan,
+              tv.tinggi_badan,
+              CASE WHEN korInfo.waktu_koreksi IS NOT NULL THEN 1 ELSE 0 END AS sudah_dikoreksi
+         FROM [Pemeriksaan] pem
+         JOIN [Kunjungan] k ON k.kunjungan_id = pem.kunjungan_id
+         JOIN [Pasien] p ON p.pasien_id = k.pasien_id
+         LEFT JOIN [Staf] st ON st.staf_id = pem.staf_id
+         LEFT JOIN [Profesi] pr ON pr.profesi_id = st.profesi_id
+         LEFT JOIN [Unit_Pelayanan] u ON u.unit_id = k.unit_id
+         LEFT JOIN [Tanda_Vital] tv ON tv.pemeriksaan_id = pem.pemeriksaan_id
+         LEFT JOIN [Dokumen_Medis] dm ON dm.kunjungan_id = k.kunjungan_id AND dm.jenis = 'RME'
+         OUTER APPLY (
+           SELECT TOP 1 CONVERT(VARCHAR(19), p_kor.waktu, 126) + '+07:00' AS waktu_koreksi
+             FROM [Kunjungan] k_kor
+             JOIN [Pemeriksaan] p_kor ON p_kor.kunjungan_id = k_kor.kunjungan_id
+            WHERE k_kor.koreksi_dari_id = k.kunjungan_id AND k_kor.status <> 'BATAL'
+            ORDER BY p_kor.waktu DESC
+         ) korInfo
+        WHERE @targetPemId IS NOT NULL AND pem.pemeriksaan_id = @targetPemId`,
+      { id }
+    );
+
+    const header = headerRes.recordset[0];
+    if (!header) {
+      return null;
+    }
+
+    const kunjunganId = String(header['kunjungan_id']);
+
+    const [diagnosaRes, tindakanRes, resepRes, catatanRes, alergiRes] = await Promise.all([
+      db.query<Record<string, unknown>>(
+        `SELECT kd.diagnosa_id, d.kode_icd, d.nama, kd.jenis, kd.keterangan
+           FROM [Kunjungan_Diagnosa] kd
+           JOIN [Diagnosa] d ON d.diagnosa_id = kd.diagnosa_id
+          WHERE kd.kunjungan_id = @kid
+          ORDER BY CASE WHEN kd.jenis = 'UTAMA' THEN 0 ELSE 1 END ASC, d.nama ASC`,
+        { kid: kunjunganId }
+      ),
+      db.query<Record<string, unknown>>(
+        `SELECT tk.tindakan_id, tk.layanan_id, lm.kode, lm.nama, lm.kategori, tk.qty,
+                CONVERT(VARCHAR(16), tk.waktu, 120) AS waktu,
+                ISNULL(s.nama, N'Bidan') AS pelaksana
+           FROM [Tindakan_Kunjungan] tk
+           JOIN [Layanan_Medis] lm ON lm.layanan_id = tk.layanan_id
+           LEFT JOIN [Staf] s ON s.staf_id = tk.staf_id
+          WHERE tk.kunjungan_id = @kid
+          ORDER BY tk.waktu ASC`,
+        { kid: kunjunganId }
+      ),
+      db.query<Record<string, unknown>>(
+        `SELECT r.resep_id, r.status,
+                ISNULL(r.status_penyerahan, 'BELUM_DISERAHKAN') AS status_penyerahan,
+                r.override_alergi, r.alasan_override,
+                rd.obat_id, ob.kode AS kode_obat,
+                COALESCE(ob.nama_dagang, ob.nama_generik) AS nama_obat,
+                ob.nama_generik, ob.kategori, ob.golongan, ob.bentuk, ob.satuan,
+                rd.jumlah,
+                ISNULL(rd.qty_diserahkan, 0) AS qty_diserahkan,
+                ISNULL(rd.qty_ditebus_luar, 0) AS qty_ditebus_luar,
+                ISNULL(rd.status_penyerahan, 'BELUM_DISERAHKAN') AS item_status_penyerahan,
+                rd.sumber_pemenuhan,
+                ISNULL(ob.stok_saat_ini, 0) AS stok_tersedia,
+                ISNULL(ho.harga_jual, 0) AS harga_jual,
+                rd.aturan_pakai
+           FROM [Resep] r
+           JOIN [Resep_Detail] rd ON rd.resep_id = r.resep_id
+           JOIN [Obat] ob ON ob.obat_id = rd.obat_id
+           OUTER APPLY (
+             SELECT TOP 1 h.harga_jual
+               FROM [Harga_Obat] h
+              WHERE h.obat_id = ob.obat_id
+                AND (h.berlaku_sampai IS NULL OR h.berlaku_sampai >= CAST(SYSDATETIME() AS DATE))
+              ORDER BY CASE WHEN h.berlaku_sampai IS NULL THEN 0 ELSE 1 END ASC, h.berlaku_dari DESC
+           ) ho
+          WHERE r.kunjungan_id = @kid
+          ORDER BY ob.nama_generik ASC`,
+        { kid: kunjunganId }
+      ),
+      db.query<Record<string, unknown>>(
+        `SELECT ck.catatan_id, ck.jenis, ck.isi, CONVERT(VARCHAR(16), ck.waktu, 120) AS waktu,
+                ISNULL(s.nama, N'Tenaga Kesehatan') AS penulis
+           FROM [Catatan_Keperawatan] ck
+           LEFT JOIN [Staf] s ON s.staf_id = ck.staf_id
+          WHERE ck.kunjungan_id = @kid
+          ORDER BY ck.waktu ASC`,
+        { kid: kunjunganId }
+      ),
+      db.query<Record<string, unknown>>(
+        `SELECT a.alergi_id, a.kategori, a.nama, a.keterangan, a.aktif,
+                a.obat_id, COALESCE(o.nama_dagang, o.nama_generik) AS nama_obat,
+                CONVERT(VARCHAR(19), a.created_at, 120) AS created_at,
+                CONVERT(VARCHAR(36), a.kunjungan_id) AS kunjungan_id
+           FROM [Alergi_Kondisi] a
+           LEFT JOIN [Obat] o ON o.obat_id = a.obat_id
+          WHERE a.pasien_id = @pid
+          ORDER BY a.created_at DESC`,
+        { pid: String(header['pasien_id']) }
+      )
+    ]);
+
+    let parsedDoc: Record<string, unknown> = {};
+    if (typeof header['dokumen_isi'] === 'string' && header['dokumen_isi'].trim().startsWith('{')) {
+      try {
+        parsedDoc = JSON.parse(header['dokumen_isi']) as Record<string, unknown>;
+      } catch {
+        parsedDoc = {};
+      }
+    }
+
+    const kelengkapan = {
+      keluhan: Boolean(String(header['keluhan'] ?? '').trim()),
+      pemeriksaan_fisik: Boolean(String(header['pemeriksaan_fisik'] ?? '').trim()),
+      tanda_vital: header['sistolik'] !== null && header['diastolik'] !== null,
+      diagnosa: diagnosaRes.recordset.length > 0 || Boolean(String(header['asesmen'] ?? '').trim()),
+      rencana_tindakan: Boolean(String(header['rencana'] ?? '').trim()) || tindakanRes.recordset.length > 0
+    };
+    const isLengkap = Object.values(kelengkapan).every(Boolean);
+
+    return {
+      pemeriksaan_id: header['pemeriksaan_id'],
+      kunjungan_id: header['kunjungan_id'],
+      koreksi_dari_id: header['koreksi_dari_id'] ?? null,
+      sudah_dikoreksi: Boolean(header['sudah_dikoreksi']),
+      no_dokumen: header['no_dokumen'],
+      waktu_pemeriksaan: header['waktu_pemeriksaan'],
+      waktu_diperbarui: header['waktu_diperbarui'] ?? null,
+      status_kunjungan: header['status_kunjungan'],
+      jenis_kunjungan: header['jenis_kunjungan'],
+      status_kelengkapan: isLengkap ? 'LENGKAP' : 'BELUM_LENGKAP',
+      kelengkapan_detail: kelengkapan,
+      pasien: {
+        pasien_id: header['pasien_id'],
+        no_rm: header['no_rm'],
+        nik: header['nik'],
+        nama: header['pasien_nama'],
+        jenis_kelamin: header['jenis_kelamin'],
+        tgl_lahir: header['tgl_lahir'],
+        no_telepon: header['no_telepon'],
+        alamat: header['alamat'],
+        jenis_pembayaran: header['jenis_pembayaran']
+      },
+      tenaga_medis: {
+        staf_id: header['dokter_staf_id'] ?? null,
+        nama: header['dokter_nama'],
+        profesi: header['dokter_profesi'],
+        unit_nama: header['unit_nama']
+      },
+      pemeriksaan: {
+        keluhan: header['keluhan'] ?? '',
+        pemeriksaan_fisik: header['pemeriksaan_fisik'] ?? '',
+        asesmen: header['asesmen'] ?? '',
+        rencana: header['rencana'] ?? '',
+        catatan_bebas: header['catatan_bebas'] ?? '',
+        djj: parsedDoc['djj'] ?? null,
+        tinggi_fundus: parsedDoc['tinggi_fundus'] ?? null,
+        protokol_tambahan: parsedDoc['protokol_tambahan'] ?? null,
+        catatan_edukasi: parsedDoc['catatan_edukasi'] ?? null,
+        tgl_kontrol_ulang: parsedDoc['tgl_kontrol_ulang'] ?? null
+      },
+      tanda_vital: {
+        sistolik: header['sistolik'] ?? null,
+        diastolik: header['diastolik'] ?? null,
+        nadi: header['nadi'] ?? null,
+        suhu: header['suhu'] ?? null,
+        frekuensi_napas: header['frekuensi_napas'] ?? null,
+        spo2: header['spo2'] ?? null,
+        berat_badan: header['berat_badan'] ?? null,
+        tinggi_badan: header['tinggi_badan'] ?? null
+      },
+      diagnosa_list: diagnosaRes.recordset,
+      alergi_list: alergiRes.recordset,
+      tindakan_list: tindakanRes.recordset,
+      resep_list: resepRes.recordset,
+      catatan_list: catatanRes.recordset
+    };
   }
 }
 

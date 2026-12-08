@@ -157,11 +157,18 @@ describe('RBAC presisi untuk baris kritis TSD', () => {
     expect(profilUntuk('post', '/staf/:id/akun')).toEqual(['SUPERADMIN']);
   });
 
-  test('laporan operasional & analisis efek harga HANYA boleh diakses Bidan (DOKTER)', () => {
-    expect(profilUntuk('post', '/laporan/ringkasan/list')).toEqual(['DOKTER']);
-    expect(profilUntuk('post', '/laporan/tren-layanan/list')).toEqual(['DOKTER']);
-    expect(profilUntuk('post', '/laporan/jam-tersibuk/list')).toEqual(['DOKTER']);
-    expect(profilUntuk('post', '/laporan/perbandingan/list')).toEqual(['DOKTER']);
-    expect(profilUntuk('post', '/laporan/export')).toEqual(['DOKTER']);
+  test('laporan operasional & analisis efek harga HANYA boleh diakses Admin (SUPERADMIN & ADMIN_LOKAL)', () => {
+    expect(profilUntuk('post', '/laporan/ringkasan/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/tren-layanan/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/jam-tersibuk/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/perbandingan/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/export')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+  });
+
+  test('alergi di RME hanya boleh dikelola Bidan (DOKTER), layanan delete hanya Admin', () => {
+    expect(profilUntuk('post', '/pasien/:id/alergi')).toEqual(['DOKTER']);
+    expect(profilUntuk('patch', '/alergi/:id')).toEqual(['DOKTER']);
+    expect(profilUntuk('delete', '/layanan/:id')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/konten/upload')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
   });
 });

@@ -29,6 +29,13 @@ export const refresh = asyncHandler(async (req, res) => {
   return respond.ok(res, service.refresh(req.auth));
 });
 
+export const getMe = asyncHandler(async (req, res) => {
+  if (!req.auth) {
+    return respond.ok(res, null);
+  }
+  return respond.ok(res, await service.getMe(req.auth));
+});
+
 export const requestReset = asyncHandler(async (req, res) => {
   const body = req.validated?.body as EmailInput;
   return respond.ok(res, await service.requestReset(body.email));

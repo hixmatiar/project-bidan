@@ -3,6 +3,7 @@ import { dateSchema, uuidSchema } from './common';
 
 export const stokListSchema = z.object({
   q: z.string().max(100).optional(),
+  obat_id: uuidSchema.optional(),
   limit: z.coerce.number().int().min(1).max(500).optional()
 });
 
@@ -47,9 +48,23 @@ export const batchSchema = z.object({
   jumlah: z.number().int().min(1)
 });
 
+export const resepPenyerahanItemSchema = z.object({
+  obat_id: uuidSchema,
+  aksi: z.enum(['SERAHKAN_PMB', 'TEBUS_LUAR']).default('SERAHKAN_PMB'),
+  qty: z.coerce.number().int().min(0).optional(),
+  qty_tebus_luar: z.coerce.number().int().min(0).optional()
+});
+
 export const resepPengeluaranSchema = z.object({
-  gudang_id: uuidSchema,
-  kunjungan_id: uuidSchema.optional()
+  gudang_id: uuidSchema.optional(),
+  kunjungan_id: uuidSchema.optional(),
+  items: z.array(resepPenyerahanItemSchema).optional()
+});
+
+export const resepListSchema = z.object({
+  status_penyerahan: z.string().max(40).optional(),
+  kunjungan_id: uuidSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional()
 });
 
 export type StokListInput = z.infer<typeof stokListSchema>;
@@ -57,4 +72,6 @@ export type ObatBody = z.infer<typeof obatSchema>;
 export type ObatUpdateBody = z.infer<typeof obatUpdateSchema>;
 export type RestockBody = z.infer<typeof restockSchema>;
 export type BatchBody = z.infer<typeof batchSchema>;
+export type ResepPenyerahanItemBody = z.infer<typeof resepPenyerahanItemSchema>;
 export type ResepPengeluaranBody = z.infer<typeof resepPengeluaranSchema>;
+export type ResepListInput = z.infer<typeof resepListSchema>;

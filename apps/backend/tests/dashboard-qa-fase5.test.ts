@@ -242,29 +242,29 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
 
     const lintasTahunLaporanKosong = await request(app)
       .post('/api/v1/laporan/ringkasan/list')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({ jenis_periode: 'BULANAN', dari: '2020-12-15', sampai: '2021-01-15' });
     expect(lintasTahunLaporanKosong.status).toBe(404);
     expect(lintasTahunLaporanKosong.body.error.errorId).toBe('ERR-RPT-01');
     expect(lintasTahunLaporanKosong.body.error.message).toBe('Data belum tersedia untuk periode ini');
   });
 
-  test('keamanan: Admin ke endpoint laporan ditolak 403 + tercatat di Audit_Log; Bidan tidak menerima tagihan_belum_lunas; token kedaluwarsa = 401; SQLi aman; bebas PII di laporan', async () => {
+  test('keamanan: Bidan ke endpoint laporan ditolak 403 + tercatat di Audit_Log; Bidan tidak menerima tagihan_belum_lunas; token kedaluwarsa = 401; SQLi aman; bebas PII di laporan', async () => {
     const beforeAudit = await db.query<{ cnt: number }>(
-      `SELECT COUNT(*) AS cnt FROM [Audit_Log] WHERE aksi = 'AKSES_DITOLAK' AND user_ref = 'akun-admin-qa'`
+      `SELECT COUNT(*) AS cnt FROM [Audit_Log] WHERE aksi = 'AKSES_DITOLAK' AND user_ref = 'akun-bidan-qa'`
     );
     const cntAwal = Number(beforeAudit.recordset[0]?.cnt ?? 0);
 
-    // 1. Admin mencoba membuka Laporan Operasional (khusus Bidan) -> 403 + Audit_Log bertambah!
+    // 1. Bidan mencoba membuka Laporan Operasional (khusus Admin) -> 403 + Audit_Log bertambah!
     const res403 = await request(app)
       .post('/api/v1/laporan/ringkasan/list')
-      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .set('Authorization', `Bearer ${tokenBidan}`)
       .send({ dari: '2026-11-01', sampai: '2026-11-28' });
     expect(res403.status).toBe(403);
     expect(res403.body.error.message).toBe('Anda tidak memiliki izin untuk mengakses ini');
 
     const afterAudit = await db.query<{ cnt: number }>(
-      `SELECT COUNT(*) AS cnt FROM [Audit_Log] WHERE aksi = 'AKSES_DITOLAK' AND user_ref = 'akun-admin-qa'`
+      `SELECT COUNT(*) AS cnt FROM [Audit_Log] WHERE aksi = 'AKSES_DITOLAK' AND user_ref = 'akun-bidan-qa'`
     );
     expect(Number(afterAudit.recordset[0]?.cnt ?? 0)).toBeGreaterThan(cntAwal);
 
@@ -298,14 +298,14 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
     // 4. Uji SQL Injection pada parameter tanggal -> ditolak 422 & tabel tetap utuh
     const sqliRes = await request(app)
       .post('/api/v1/laporan/ringkasan/list')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({ dari: "2026-11-01'; DROP TABLE Pasien;--", sampai: '2026-11-28' });
     expect(sqliRes.status).toBe(422);
 
     // 5. Respons Laporan tidak membocorkan identitas pasien (nama_pasien / nik / no_telepon)
     const lapValid = await request(app)
       .post('/api/v1/laporan/ringkasan/list')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({});
     expect(lapValid.status).toBe(200);
     const rawJson = JSON.stringify(lapValid.body);
@@ -320,7 +320,7 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
     });
     const expFail = await request(app)
       .post('/api/v1/laporan/export')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({ format: 'PDF' });
     expect(expFail.status).toBe(500);
     expect(expFail.body.error.message).toBe('Gagal membuat berkas. Silakan coba lagi.');
@@ -356,19 +356,19 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
 
     const r2 = await request(app)
       .post('/api/v1/laporan/ringkasan/list')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({});
     expect(r2.status).toBe(200);
 
     const r3 = await request(app)
       .post('/api/v1/laporan/jam-tersibuk/list')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({});
     expect(r3.status).toBe(200);
 
     const r4 = await request(app)
       .post('/api/v1/laporan/perbandingan/list')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({
         dari: '2026-11-01',
         sampai: '2026-11-28',
@@ -379,7 +379,7 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
 
     const r5 = await request(app)
       .post('/api/v1/laporan/export')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({
         format: 'PDF',
         dari: '2026-11-01',
@@ -392,7 +392,7 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
 
     const r6 = await request(app)
       .post('/api/v1/laporan/export')
-      .set('Authorization', `Bearer ${tokenBidan}`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({
         format: 'EXCEL',
         dari: '2026-11-01',
@@ -421,8 +421,12 @@ describe('Fase 5 — Integrasi Live DB: Validasi, Kasus Tepi, Keamanan, Audit 40
   test('kasus tepi kunjungan tepat 00:00:00 WIB dan 23:59:00 WIB dihitung tepat pada tanggal WIB yang bersangkutan', async () => {
     const repo = new LaporanRepository();
     const svc = new LaporanService(repo);
+    // Data seed QA bertanggal tetap; pakai tanggal data seed (bukan "hari ini")
+    // agar test tidak merah hanya karena pergantian hari.
     const todayRes = await db.query<{ today_iso: string }>(
-      `SELECT CONVERT(VARCHAR(10), CAST(SYSDATETIME() AS DATE), 23) AS today_iso`
+      `SELECT CONVERT(VARCHAR(10), MAX(created_at), 23) AS today_iso
+         FROM [Kunjungan]
+        WHERE kunjungan_id LIKE 'DD000000-%' AND koreksi_dari_id IS NULL AND status <> 'BATAL'`
     );
     const todayIso = todayRes.recordset[0]!.today_iso;
 

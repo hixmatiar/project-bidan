@@ -93,11 +93,11 @@ defineRoute(
     method: 'post',
     path: '/pasien/:id/alergi',
     auth: true,
-    profiles: PERAWAT_KLINIS,
+    profiles: [P.DOKTER],
     schemas: { params: idParams, body: alergiSchema }
   },
   authenticate,
-  requireProfiles(...PERAWAT_KLINIS),
+  requireProfiles(P.DOKTER),
   validate({ params: idParams, body: alergiSchema }),
   addAlergi
 );
@@ -108,11 +108,11 @@ defineRoute(
     method: 'patch',
     path: '/alergi/:id',
     auth: true,
-    profiles: [P.SUPERADMIN, P.DOKTER],
+    profiles: [P.DOKTER],
     schemas: { params: idParams, body: alergiUpdateSchema }
   },
   authenticate,
-  requireProfiles(P.SUPERADMIN, P.DOKTER),
+  requireProfiles(P.DOKTER),
   validate({ params: idParams, body: alergiUpdateSchema }),
   updateAlergi
 );

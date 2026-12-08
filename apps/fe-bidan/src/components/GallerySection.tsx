@@ -1,4 +1,36 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { resolveMediaUrl } from '../api/client';
+
+export const ContentMedia: React.FC<{ src?: string | null; alt: string }> = ({ src, alt }) => {
+  const [failed, setFailed] = useState(false);
+  const resolved = resolveMediaUrl(src);
+  const placeholderStyle: React.CSSProperties = {
+    width: '100%',
+    height: '180px',
+    borderRadius: '10px',
+    marginBottom: '0.85rem',
+    background: '#f1f5f9',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#94a3b8',
+    fontSize: '0.8rem',
+    overflow: 'hidden'
+  };
+  if (!resolved || failed) {
+    return <div style={placeholderStyle}>Tanpa gambar</div>;
+  }
+  return (
+    <div style={{ ...placeholderStyle, display: 'block' }}>
+      <img
+        src={resolved}
+        alt={alt}
+        onError={() => setFailed(true)}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+      />
+    </div>
+  );
+};
 
 export const GallerySection: React.FC = () => {
   const fasilitas = [

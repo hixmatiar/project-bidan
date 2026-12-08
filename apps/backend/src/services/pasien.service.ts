@@ -17,7 +17,7 @@ export class PasienService {
   }
 
   async walkIn(body: WalkInBody): Promise<{ pasien_id: string; kunjungan_id: string | null }> {
-    let pasienId = await this.repository.findByNik(body.nik);
+    let pasienId = body.pasien_id ?? (await this.repository.findByNik(body.nik));
     if (body.tanpa_kunjungan) {
       if (pasienId) {
         throw ApiError.conflict('NIK pasien sudah terdaftar di database');
@@ -36,6 +36,13 @@ export class PasienService {
     }
     if (!pasienId) {
       throw ApiError.internal('Gagal membuat data pasien');
+    }
+
+    if (
+      (body.layanan_id || body.jadwal_id) &&
+      typeof this.repository.cekReservasiAktifUntukWalkIn === 'function'
+    ) {
+      await this.repository.cekReservasiAktifUntukWalkIn(pasienId, body.jadwal_id);
     }
 
     const dpjp = body.dpjp_staf_id ?? (await this.repository.findDokterAktif());

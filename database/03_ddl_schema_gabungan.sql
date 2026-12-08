@@ -1062,11 +1062,12 @@ GO
 CREATE TABLE dbo.[Konten_Publik] (
     [konten_id] UNIQUEIDENTIFIER NOT NULL DEFAULT NEWSEQUENTIALID() PRIMARY KEY,
     [tipe] VARCHAR(20) NOT NULL,
-    [judul] NVARCHAR(100) NOT NULL,
+    [judul] NVARCHAR(150) NOT NULL,
     [isi] NVARCHAR(MAX) NOT NULL,
     [media_url] VARCHAR(255) NOT NULL,
     [urutan] SMALLINT NOT NULL,
     [terbit] BIT NOT NULL DEFAULT 1,
+    [dihapus] BIT NOT NULL DEFAULT 0,
     [updated_at] DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
 GO
@@ -1324,7 +1325,7 @@ ALTER TABLE dbo.[Pembayaran] ADD CONSTRAINT [CK_Pembayaran_1] CHECK (jumlah > 0)
 ALTER TABLE dbo.[Pembayaran] ADD CONSTRAINT [CK_Pembayaran_metode] CHECK (metode IN ('TUNAI','TRANSFER','QRIS','KARTU','BPJS'));
 ALTER TABLE dbo.[Pembayaran] ADD CONSTRAINT [CK_Pembayaran_jenis] CHECK (jenis IN ('PELUNASAN','UANG_MUKA','CICILAN'));
 ALTER TABLE dbo.[Notifikasi_Log] ADD CONSTRAINT [CK_Notifikasi_status] CHECK (status IN ('ANTRE','TERKIRIM','GAGAL'));
-ALTER TABLE dbo.[Konten_Publik] ADD CONSTRAINT [CK_Konten_tipe] CHECK (tipe IN ('PROFIL','LAYANAN','KONTAK','GALERI','TESTIMONI'));
+ALTER TABLE dbo.[Konten_Publik] ADD CONSTRAINT [CK_Konten_tipe] CHECK (tipe IN ('PROFIL','LAYANAN','KONTAK','GALERI','TESTIMONI','EDUKASI'));
 GO
 
 -- ===== Indexes =====

@@ -3,7 +3,7 @@ import { authenticate } from '../../middleware/auth';
 import { requireProfiles } from '../../middleware/rbac';
 import { validate } from './_validate';
 import { defineRoute } from './_registry';
-import { idParams } from '../../validation/common';
+import { emptyBodySchema, idParams } from '../../validation/common';
 import { DOKTER, KLINIS, P } from '../../auth/profiles';
 import {
   ancSchema,
@@ -27,6 +27,7 @@ import {
   createKehamilan,
   createKunjungan,
   createPersalinan,
+  detailRme,
   listAnc,
   listImunisasi,
   listKb,
@@ -247,6 +248,21 @@ defineRoute(
   requireProfiles(...RME_AKSES),
   validate({ body: rmeListSchema }),
   listRme
+);
+
+defineRoute(
+  router,
+  {
+    method: 'post',
+    path: '/klinis/rme/:id/detail',
+    auth: true,
+    profiles: RME_AKSES,
+    schemas: { params: idParams, body: emptyBodySchema }
+  },
+  authenticate,
+  requireProfiles(...RME_AKSES),
+  validate({ params: idParams, body: emptyBodySchema }),
+  detailRme
 );
 
 export default router;

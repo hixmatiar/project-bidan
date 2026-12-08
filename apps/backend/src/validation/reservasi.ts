@@ -3,13 +3,15 @@ import { dateSchema, uuidSchema } from './common';
 
 export const reservasiListSchema = z.object({
   tanggal: dateSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(200).optional()
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  page: z.coerce.number().int().min(1).optional()
 });
 
 export const jadwalUlangSchema = z.object({
   jadwal_id: uuidSchema,
   nomor_antrean: z.number().int().min(1).optional(),
-  estimasi_jam: z.string().max(20).optional()
+  estimasi_jam: z.string().max(20).optional(),
+  alasan: z.string().trim().max(500).optional()
 });
 
 export const statusSchema = z.object({

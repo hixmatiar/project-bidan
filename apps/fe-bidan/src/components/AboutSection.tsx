@@ -26,17 +26,23 @@ export const AboutSection: React.FC = () => {
               <h3 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--color-primary-dark)' }}>
                 {KLINIK_INFO.bidan}
               </h3>
+              <p style={{ fontSize: '0.8125rem', color: 'var(--color-slate-500)', marginTop: '0.25rem' }}>
+                {KLINIK_INFO.nama}
+              </p>
               <p style={{ fontSize: '0.875rem', color: 'var(--color-slate-500)', marginTop: '0.25rem' }}>
                 Bidan Praktisi Mandiri Berizin Resmi
               </p>
 
               <div style={{ margin: '1.25rem 0', padding: '0.75rem', background: '#faf5fe', borderRadius: '10px', fontSize: '0.8125rem', color: 'var(--color-slate-700)', border: '1px solid #efe8f6' }}>
-                <strong>Nomor Registrasi Praktik:</strong><br/>
-                {KLINIK_INFO.sipb}
+                <div><strong>Nomor Registrasi Praktik:</strong> {KLINIK_INFO.sipb}</div>
+                <div style={{ marginTop: '0.25rem' }}><strong>STR:</strong> {KLINIK_INFO.str}</div>
               </div>
 
               <p style={{ fontSize: '0.875rem', color: 'var(--color-slate-600)', lineHeight: '1.6' }}>
                 Berdedikasi dalam memberikan asuhan kebidanan yang aman, penuh empati, dan berkesinambungan bagi masyarakat Kota Jambi.
+              </p>
+              <p style={{ fontSize: '0.8125rem', color: 'var(--color-slate-500)', marginTop: '0.75rem' }}>
+                {KLINIK_INFO.layanan_jam}
               </p>
             </div>
           </div>

@@ -30,7 +30,7 @@ export interface LoginResponse {
 
 export interface KontenPublik {
   konten_id: string;
-  tipe: 'PROFIL' | 'LAYANAN' | 'KONTAK' | 'GALERI' | 'TESTIMONI';
+  tipe: 'TESTIMONI' | 'EDUKASI';
   judul: string;
   isi: string;
   media_url: string;
@@ -52,6 +52,7 @@ export interface LayananItem {
 export interface SesiPraktikItem {
   sesi_id: string;
   nama: string;
+  tanggal?: string;
   jam_mulai: string;
   jam_selesai: string;
   kuota_maks: number;
@@ -64,11 +65,15 @@ export interface SesiPraktikItem {
 
 export interface AntreanItem {
   antrean_id: string;
-  nomor_antrean: string;
+  jadwal_id?: string;
+  nomor_antrean: string | number;
   status: 'MENUNGGU' | 'DIPERIKSA' | 'SELESAI' | 'BATAL';
   waktu_estimasi: string;
   nama_samaran: string;
   nama_layanan: string;
+  jam_mulai?: string;
+  jam_selesai?: string;
+  tanggal?: string;
 }
 
 export interface ReservasiData {
@@ -94,6 +99,20 @@ export interface HargaObatLogItem {
   harga_jual: number;
   margin_rp: number;
   margin_persen: number;
+  berlaku_dari: string;
+  berlaku_sampai: string | null;
+  diubah_oleh: string;
+  alasan: string;
+}
+
+export interface HargaLayananLogItem {
+  harga_layanan_id: string;
+  layanan_id: string;
+  kode: string;
+  nama: string;
+  kategori: string;
+  satuan: string;
+  harga: number;
   berlaku_dari: string;
   berlaku_sampai: string | null;
   diubah_oleh: string;
@@ -145,6 +164,7 @@ export interface EdukasiItem {
   ringkasan: string;
   bacaan_menit: number;
   tanggal: string;
+  media_url?: string;
 }
 
 export interface TestimoniItem {

@@ -252,6 +252,14 @@ export class KlinisService {
   async listRme(body: RmeListInput): Promise<Record<string, unknown>[]> {
     return this.repository.listRme(paginate(body.limit, 50, 200), body.pasien_id);
   }
+
+  async detailRme(id: string): Promise<Record<string, unknown>> {
+    const detail = await this.repository.getRmeDetail(id);
+    if (!detail) {
+      throw ApiError.notFound('Rekam medis elektronik tidak ditemukan');
+    }
+    return detail;
+  }
 }
 
 export default KlinisService;

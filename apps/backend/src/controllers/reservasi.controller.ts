@@ -13,18 +13,27 @@ const service = new ReservasiService();
 
 export const listReservasi = asyncHandler(async (req, res) => {
   const body = req.validated?.body as ReservasiListInput;
-  return respond.ok(res, await service.list(body));
+  const result = await service.list(body);
+  return respond.ok(res, result.data, {
+    page: result.page,
+    total: result.total,
+    total_pages: result.total_pages,
+    limit: 10
+  });
 });
 
 export const reschedule = asyncHandler(async (req, res) => {
   const { id } = req.validated?.params as { id: string };
   const body = req.validated?.body as JadwalUlangBody;
-  return respond.ok(res, await service.reschedule(id, body));
+  return respond.ok(res, await service.reschedule(id, body, req.auth?.stafId ?? null));
 });
 
 export const cancelReservasi = asyncHandler(async (req, res) => {
   const { id } = req.validated?.params as { id: string };
-  return respond.ok(res, await service.cancel(id));
+  const alasanRaw = typeof (req.body as { alasan?: unknown } | undefined)?.alasan === 'string'
+    ? (req.body as { alasan: string }).alasan.trim().slice(0, 500)
+    : undefined;
+  return respond.ok(res, await service.cancel(id, { alasan: alasanRaw, stafId: req.auth?.stafId ?? null }));
 });
 
 export const updateStatus = asyncHandler(async (req, res) => {

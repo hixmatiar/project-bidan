@@ -69,6 +69,23 @@ for (const definition of MASTER_DEFINITIONS) {
       handlers.update
     );
   }
+
+  if (definition.delete) {
+    defineRoute(
+      router,
+      {
+        method: 'delete',
+        path: `${definition.path}/:id`,
+        auth: true,
+        profiles: definition.delete,
+        schemas: { params: idParams }
+      },
+      authenticate,
+      requireProfiles(...definition.delete),
+      validate({ params: idParams }),
+      handlers.remove
+    );
+  }
 }
 
 export default router;

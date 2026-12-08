@@ -2,20 +2,36 @@ import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../../api/client';
 import { pesanErrorApi } from '../../../api/errors';
 import { GUID_CLIENT_REGEX, NotifyFn } from '../helpers';
+import { Pagination } from '../../common/Pagination';
 
 interface KasirViewProps {
   notify: NotifyFn;
   onOpenCreateBilling: (patientId?: string, patientNama?: string) => void;
   masterLayananList: Array<{ layanan_id: string; nama: string }>;
   masterObatList: Array<{ obat_id: string; nama_generik: string }>;
+  initialTagihanId?: string | null;
+  onClearInitialTagihan?: () => void;
 }
 
-export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBilling, masterLayananList, masterObatList }) => {
+export const KasirView: React.FC<KasirViewProps> = ({
+  notify,
+  onOpenCreateBilling,
+  masterLayananList,
+  masterObatList,
+  initialTagihanId = null,
+  onClearInitialTagihan
+}) => {
   const [tagihanList, setTagihanList] = useState<any[]>([]);
   const [tagihanStatusFilter, setTagihanStatusFilter] = useState<'SEMUA' | 'BELUM_LUNAS' | 'LUNAS'>('SEMUA');
   const [tagihanSearch, setTagihanSearch] = useState<string>('');
+  const [kasirPage, setKasirPage] = useState<number>(1);
+  const [tanggalFilter, setTanggalFilter] = useState<string>('');
   const [kasirDrawerTagihan, setKasirDrawerTagihan] = useState<any | null>(null);
   const [kasirDrawerRincian, setKasirDrawerRincian] = useState<any[]>([]);
+  const [kasirDrawerRiwayatBayar, setKasirDrawerRiwayatBayar] = useState<any[]>([]);
+  const [kasirDrawerResepItems, setKasirDrawerResepItems] = useState<any[]>([]);
+  const [resepQtyInput, setResepQtyInput] = useState<Record<string, number>>({});
+  const [resepProcessingKey, setResepProcessingKey] = useState<string | null>(null);
   const [kasirForm, setKasirForm] = useState({ tagihan_id: '', jumlah: '', metode: 'TUNAI', jenis: 'PELUNASAN' });
   const [kasirSubmitting, setKasirSubmitting] = useState<boolean>(false);
   const [sesiList, setSesiList] = useState<any[]>([]);
@@ -23,7 +39,10 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
 
   const refreshTagihan = () => {
     apiClient
-      .post('/tagihan/list', { limit: 100 })
+      .post('/tagihan/list', {
+        limit: 100,
+        ...(tanggalFilter ? { dari: tanggalFilter, sampai: tanggalFilter } : {})
+      })
       .then((res) => {
         if (res.data?.data && Array.isArray(res.data.data)) setTagihanList(res.data.data);
       })
@@ -44,7 +63,7 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
         if (res.data?.data && Array.isArray(res.data.data)) setRekapMetode(res.data.data);
       })
       .catch(() => {});
-  }, []);
+  }, [tanggalFilter]);
 
   const unpaidCount = tagihanList.filter((t) => t.status !== 'LUNAS').length;
   const totalInflowKasir = rekapMetode.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
@@ -70,6 +89,37 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
     return true;
   });
 
+  const loadDrawerDetail = async (kunjunganId: string, syncNominal = false) => {
+    if (!kunjunganId || !GUID_CLIENT_REGEX.test(kunjunganId.trim())) return;
+    try {
+      const res = await apiClient.post(`/kunjungan/${kunjunganId.trim()}/tagihan/detail`, {});
+      const d = res.data?.data;
+      if (d && typeof d === 'object') {
+        setKasirDrawerTagihan((prev: any) => (prev ? { ...prev, ...d } : d));
+        if (Array.isArray(d.rincian)) setKasirDrawerRincian(d.rincian);
+        if (Array.isArray(d.riwayat_pembayaran)) setKasirDrawerRiwayatBayar(d.riwayat_pembayaran);
+        if (Array.isArray(d.resep_items)) {
+          setKasirDrawerResepItems(d.resep_items);
+          const nextQtyMap: Record<string, number> = {};
+          for (const ri of d.resep_items) {
+            const sisaItem = Math.max(0, Number(ri.jumlah || 0) - Number(ri.qty_diserahkan || 0) - Number(ri.qty_ditebus_luar || 0));
+            const stokItem = Math.max(0, Number(ri.stok_tersedia || 0));
+            nextQtyMap[`${ri.resep_id}:${ri.obat_id}`] = Math.max(0, Math.min(sisaItem, stokItem));
+          }
+          setResepQtyInput(nextQtyMap);
+        }
+        if (syncNominal) {
+          const tBaru = Number(d.total_tagihan ?? 0);
+          const dBaru = Number(d.total_dibayar ?? 0);
+          const sBaru = Math.max(0, tBaru - dBaru);
+          setKasirForm((prev) => ({ ...prev, jumlah: String(sBaru > 0 ? sBaru : tBaru) }));
+        }
+      }
+    } catch {
+      // Abaikan error sementara saat memuat detail tagihan
+    }
+  };
+
   const openKasirDrawer = (tagihan: any) => {
     const tot = Number(tagihan.total_tagihan !== undefined ? tagihan.total_tagihan : tagihan.total || 0);
     const dibayar = Number(tagihan.total_dibayar !== undefined ? tagihan.total_dibayar : tagihan.terbayar || 0);
@@ -77,27 +127,75 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
     const defaultNominal = sisaNominal > 0 ? sisaNominal : tot > 0 ? tot : 50000;
     setKasirDrawerTagihan(tagihan);
     setKasirDrawerRincian([]);
+    setKasirDrawerRiwayatBayar([]);
+    setKasirDrawerResepItems([]);
+    setResepQtyInput({});
     setKasirForm({
       tagihan_id: String(tagihan.tagihan_id || '').trim(),
       jumlah: String(defaultNominal),
       metode: 'TUNAI',
       jenis: 'PELUNASAN'
     });
-    if (tagihan.kunjungan_id && GUID_CLIENT_REGEX.test(String(tagihan.kunjungan_id).trim())) {
-      apiClient
-        .post(`/kunjungan/${String(tagihan.kunjungan_id).trim()}/tagihan/detail`, {})
-        .then((res) => {
-          if (Array.isArray(res.data?.data?.rincian)) {
-            setKasirDrawerRincian(res.data.data.rincian);
-          }
-        })
-        .catch(() => {});
+    if (tagihan.kunjungan_id) {
+      void loadDrawerDetail(String(tagihan.kunjungan_id));
     }
   };
+
+  useEffect(() => {
+    if (!initialTagihanId || tagihanList.length === 0) return;
+    const found = tagihanList.find((t) => t.tagihan_id === initialTagihanId);
+    if (found) {
+      openKasirDrawer(found);
+      onClearInitialTagihan?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTagihanId, tagihanList]);
 
   const closeKasirDrawer = () => {
     setKasirDrawerTagihan(null);
     setKasirDrawerRincian([]);
+    setKasirDrawerRiwayatBayar([]);
+    setKasirDrawerResepItems([]);
+    setResepQtyInput({});
+  };
+
+  const handlePenyerahanObatKasir = async (
+    resepItem: any,
+    aksi: 'SERAHKAN_PMB' | 'TEBUS_LUAR'
+  ) => {
+    const key = `${resepItem.resep_id}:${resepItem.obat_id}`;
+    const sisaItem = Math.max(
+      0,
+      Number(resepItem.jumlah || 0) - Number(resepItem.qty_diserahkan || 0) - Number(resepItem.qty_ditebus_luar || 0)
+    );
+    if (sisaItem <= 0) return;
+    const qtySerah = Math.max(1, Math.min(sisaItem, Number(resepQtyInput[key] ?? sisaItem)));
+
+    setResepProcessingKey(key);
+    try {
+      await apiClient.post(`/resep/${resepItem.resep_id}/pengeluaran`, {
+        kunjungan_id: kasirDrawerTagihan?.kunjungan_id,
+        items: [
+          aksi === 'SERAHKAN_PMB'
+            ? { obat_id: resepItem.obat_id, aksi: 'SERAHKAN_PMB', qty: qtySerah }
+            : { obat_id: resepItem.obat_id, aksi: 'TEBUS_LUAR', qty_tebus_luar: sisaItem }
+        ]
+      });
+      notify(
+        aksi === 'SERAHKAN_PMB'
+          ? `${resepItem.nama_obat} (${qtySerah} ${String(resepItem.satuan || 'unit').toLowerCase()}) diserahkan dari PMB & masuk tagihan.`
+          : `${resepItem.nama_obat} (${sisaItem} ${String(resepItem.satuan || 'unit').toLowerCase()}) ditandai ditebus di apotek luar.`,
+        'success'
+      );
+      if (kasirDrawerTagihan?.kunjungan_id) {
+        await loadDrawerDetail(String(kasirDrawerTagihan.kunjungan_id), true);
+      }
+      refreshTagihan();
+    } catch (err) {
+      notify(pesanErrorApi(err, 'Gagal memproses penyerahan obat resep.'), 'error');
+    } finally {
+      setResepProcessingKey(null);
+    }
   };
 
   const handleKasirSubmit = async (e: React.FormEvent) => {
@@ -190,6 +288,13 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <input
+              type="date"
+              className="dash-input"
+              value={tanggalFilter}
+              onChange={(e) => setTanggalFilter(e.target.value)}
+              style={{ width: '140px', padding: '0.38rem 0.65rem', fontSize: '0.78rem' }}
+            />
+            <input
               type="text"
               className="dash-input"
               placeholder="Cari no. tagihan / nama..."
@@ -239,7 +344,7 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                   </td>
                 </tr>
               ) : (
-                filteredTagihanList.map((tagihan, idx) => {
+                filteredTagihanList.slice((kasirPage - 1) * 10, kasirPage * 10).map((tagihan, idx) => {
                   const tot = Number(tagihan.total_tagihan !== undefined ? tagihan.total_tagihan : tagihan.total || 0);
                   const dibayar = Number(tagihan.total_dibayar !== undefined ? tagihan.total_dibayar : tagihan.terbayar || 0);
                   const sisaNominal = Math.max(0, Number(tagihan.sisa !== undefined ? tagihan.sisa : tot - dibayar));
@@ -300,6 +405,11 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={kasirPage}
+          totalPages={Math.max(1, Math.ceil(filteredTagihanList.length / 10))}
+          onPageChange={setKasirPage}
+        />
       </div>
 
       {/* Slide-Over Receipt & Payment Drawer */}
@@ -326,15 +436,124 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                         Terbit: {kasirDrawerTagihan.tgl_terbit ? new Date(kasirDrawerTagihan.tgl_terbit).toLocaleDateString('id-ID') : '-'}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={closeKasirDrawer}
-                      style={{ width: '30px', height: '30px', borderRadius: '6px', background: '#f3f4f6', color: '#4b5563', fontSize: '1.1rem', lineHeight: 1 }}
-                      aria-label="Tutup panel pembayaran"
-                    >
-                      &times;
-                    </button>
                   </div>
+
+                  {kasirDrawerResepItems.length > 0 && (
+                    <div style={{ marginBottom: '1.15rem' }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0f172a', marginBottom: '0.4rem' }}>
+                        Penyerahan Obat Resep (PMB / Apotek Luar)
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {kasirDrawerResepItems.map((ri: any) => {
+                          const key = `${ri.resep_id}:${ri.obat_id}`;
+                          const jml = Number(ri.jumlah || 0);
+                          const jSerah = Number(ri.qty_diserahkan || 0);
+                          const jLuar = Number(ri.qty_ditebus_luar || 0);
+                          const sisaItem = Math.max(0, jml - jSerah - jLuar);
+                          const stokItem = Math.max(0, Number(ri.stok_tersedia || 0));
+                          const sat = String(ri.satuan || 'unit').toLowerCase();
+                          const stItem = String(ri.status_penyerahan || 'BELUM_DISERAHKAN');
+                          const isBusy = resepProcessingKey === key;
+                          return (
+                            <div
+                              key={key}
+                              style={{
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '8px',
+                                padding: '0.6rem 0.7rem',
+                                fontSize: '0.76rem'
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                <strong style={{ color: '#0f172a' }}>
+                                  {ri.nama_obat} ({jml} {sat})
+                                </strong>
+                                <span
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    padding: '0.12rem 0.45rem',
+                                    borderRadius: '5px',
+                                    background:
+                                      stItem === 'SUDAH_DISERAHKAN'
+                                        ? '#ecfdf5'
+                                        : stItem === 'DISERAHKAN_SEBAGIAN'
+                                        ? '#fffbeb'
+                                        : stItem === 'DITEBUS_LUAR'
+                                        ? '#eff6ff'
+                                        : '#f1f5f9',
+                                    color:
+                                      stItem === 'SUDAH_DISERAHKAN'
+                                        ? '#065f46'
+                                        : stItem === 'DISERAHKAN_SEBAGIAN'
+                                        ? '#92400e'
+                                        : stItem === 'DITEBUS_LUAR'
+                                        ? '#1e40af'
+                                        : '#475569'
+                                  }}
+                                >
+                                  {stItem === 'SUDAH_DISERAHKAN'
+                                    ? 'Sudah Diserahkan'
+                                    : stItem === 'DISERAHKAN_SEBAGIAN'
+                                    ? 'Diserahkan Sebagian'
+                                    : stItem === 'DITEBUS_LUAR'
+                                    ? 'Ditebus di Apotek Luar'
+                                    : 'Belum Diserahkan'}
+                                </span>
+                              </div>
+                              <div style={{ color: '#475569', marginTop: '0.25rem', fontSize: '0.72rem' }}>
+                                Diserahkan PMB: <strong>{jSerah}</strong> &bull; Apotek Luar: <strong>{jLuar}</strong> &bull; Stok PMB:{' '}
+                                <strong style={{ color: stokItem <= 0 ? '#dc2626' : '#047857' }}>
+                                  {stokItem} {sat}
+                                </strong>
+                              </div>
+                              {sisaItem > 0 && kasirDrawerTagihan?.status !== 'LUNAS' && (
+                                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                                  {stokItem > 0 && (
+                                    <>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={Math.min(sisaItem, stokItem)}
+                                        value={resepQtyInput[key] ?? Math.min(sisaItem, stokItem)}
+                                        onChange={(e) =>
+                                          setResepQtyInput((prev) => ({
+                                            ...prev,
+                                            [key]: Math.max(1, Math.min(Math.min(sisaItem, stokItem), Number(e.target.value) || 1))
+                                          }))
+                                        }
+                                        className="dash-input tabular-nums"
+                                        style={{ width: '64px', padding: '0.25rem 0.4rem', fontSize: '0.74rem' }}
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handlePenyerahanObatKasir(ri, 'SERAHKAN_PMB')}
+                                        className="btn btn-primary"
+                                        style={{ padding: '0.25rem 0.55rem', fontSize: '0.72rem', borderRadius: '6px' }}
+                                      >
+                                        {isBusy ? '...' : 'Serahkan PMB'}
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handlePenyerahanObatKasir(ri, 'TEBUS_LUAR')}
+                                    className="btn btn-secondary"
+                                    style={{ padding: '0.25rem 0.55rem', fontSize: '0.72rem', borderRadius: '6px' }}
+                                  >
+                                    {stokItem > 0 ? 'Sisa Tebus Luar' : 'Tebus Apotek Luar'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <div style={{ marginBottom: '1.15rem' }}>
                     <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#374151', marginBottom: '0.4rem' }}>
@@ -346,10 +565,12 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                           {kasirDrawerRincian.map((rItem: any, rIdx: number) => {
                             const layName = masterLayananList.find((l) => l.layanan_id === rItem.layanan_id)?.nama;
                             const obtName = masterObatList.find((o) => o.obat_id === rItem.obat_id)?.nama_generik;
-                            const itemName = layName || obtName || 'Item Layanan / Obat';
+                            const itemName = rItem.nama_item || layName || obtName || 'Item Layanan / Obat';
                             return (
                               <div key={rItem.rincian_id || rIdx} className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                                <span>{itemName} ({rItem.qty || 1}x)</span>
+                                <span>
+                                  {itemName} ({rItem.qty || 1} x Rp {Number(rItem.harga_satuan || 0).toLocaleString('id-ID')})
+                                </span>
                                 <span style={{ fontWeight: 600 }}>Rp {Number(rItem.subtotal || 0).toLocaleString('id-ID')}</span>
                               </div>
                             );
@@ -362,6 +583,24 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                   </div>
 
                   <div className="tabular-nums" style={{ borderTop: '1px solid #f3f4f6', borderBottom: '1px solid #e5e7eb', padding: '0.75rem 0', marginBottom: '1.15rem', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    {Number(kasirDrawerTagihan.biaya_administrasi || 0) > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+                        <span>Biaya Administrasi</span>
+                        <span>Rp {Number(kasirDrawerTagihan.biaya_administrasi).toLocaleString('id-ID')}</span>
+                      </div>
+                    )}
+                    {Number(kasirDrawerTagihan.biaya_tambahan || 0) > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
+                        <span>Biaya Tambahan</span>
+                        <span>Rp {Number(kasirDrawerTagihan.biaya_tambahan).toLocaleString('id-ID')}</span>
+                      </div>
+                    )}
+                    {Number(kasirDrawerTagihan.diskon || 0) > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669' }}>
+                        <span>Diskon / Penyesuaian</span>
+                        <span>- Rp {Number(kasirDrawerTagihan.diskon).toLocaleString('id-ID')}</span>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6b7280' }}>
                       <span>Total Tagihan</span>
                       <span>Rp {tot.toLocaleString('id-ID')}</span>
@@ -376,18 +615,34 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                     </div>
                   </div>
 
+                  {kasirDrawerRiwayatBayar.length > 0 && (
+                    <div style={{ marginBottom: '1rem' }}>
+                      <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem' }}>
+                        Riwayat Pembayaran Tercatat
+                      </div>
+                      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.55rem 0.7rem', fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                        {kasirDrawerRiwayatBayar.map((pb: any, pIdx: number) => (
+                          <div key={pb.pembayaran_id || pIdx} className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', color: '#334155' }}>
+                            <span>{pb.metode} ({pb.jenis})</span>
+                            <span style={{ fontWeight: 700, color: '#059669' }}>Rp {Number(pb.jumlah || 0).toLocaleString('id-ID')}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div style={{ marginBottom: '0.85rem' }}>
                     <label className="dash-label">Metode Pembayaran</label>
                     <select
                       className="dash-select"
                       value={kasirForm.metode}
                       onChange={(e) => {
-                        const nextMetode = e.target.value as 'TUNAI' | 'QRIS' | 'TRANSFER' | 'BPJS';
-                        if (nextMetode === 'BPJS') {
+                        const nextMetode = e.target.value as 'TUNAI' | 'QRIS' | 'TRANSFER' | 'BPJS' | 'ASURANSI';
+                        if (nextMetode === 'BPJS' || nextMetode === 'ASURANSI') {
                           const klaimPenuh = sisaNominal > 0 ? sisaNominal : tot > 0 ? tot : Number(kasirForm.jumlah) || 50000;
                           setKasirForm({
                             ...kasirForm,
-                            metode: 'BPJS',
+                            metode: nextMetode,
                             jenis: 'PELUNASAN',
                             jumlah: String(klaimPenuh)
                           });
@@ -400,6 +655,7 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                       <option value="QRIS">QRIS</option>
                       <option value="TRANSFER">Transfer Bank</option>
                       <option value="BPJS">Penjamin BPJS (Klaim Penuh)</option>
+                      <option value="ASURANSI">Asuransi Swasta</option>
                     </select>
                     {kasirForm.metode === 'BPJS' && (
                       <div style={{ marginTop: '0.45rem', padding: '0.5rem 0.65rem', borderRadius: '6px', background: '#f5f3ff', border: '1px solid #ddd6fe', fontSize: '0.75rem', color: '#4c1d95', lineHeight: 1.45 }}>
@@ -449,7 +705,7 @@ export const KasirView: React.FC<KasirViewProps> = ({ notify, onOpenCreateBillin
                     className="btn btn-primary"
                     style={{ flex: 1, padding: '0.65rem 1rem', fontSize: '0.85rem', fontWeight: 700 }}
                   >
-                    {kasirSubmitting ? 'Memproses...' : 'Konfirmasi Lunas'}
+                    {kasirSubmitting ? 'Memproses...' : 'Konfirmasi Pembayaran'}
                   </button>
                 </div>
               </form>

@@ -282,7 +282,7 @@ export const DashboardInternalPanel: React.FC<DashboardInternalPanelProps> = ({
                   onClick={onNavigateStok}
                   style={{ padding: '0.38rem 0.75rem', fontSize: '0.76rem' }}
                 >
-                  Kelola Inventaris &rarr;
+                  Kelola Inventaris
                 </button>
               )}
             </div>

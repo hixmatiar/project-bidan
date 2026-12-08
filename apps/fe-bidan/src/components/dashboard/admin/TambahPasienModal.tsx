@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { apiClient } from '../../../api/client';
 import { pesanErrorApi } from '../../../api/errors';
+import { normalizeEmail, sanitizePhoneInput, validateEmail, validatePhone } from '../../../utils/validators';
 import { NotifyFn } from '../helpers';
 
 interface TambahPasienModalProps {
@@ -24,6 +25,8 @@ const emptyForm = {
 export const TambahPasienModal: React.FC<TambahPasienModalProps> = ({ open, onClose, onSaved, notify }) => {
   const [newPasienForm, setNewPasienForm] = useState({ ...emptyForm });
   const [newPasienSubmitting, setNewPasienSubmitting] = useState<boolean>(false);
+  const [phoneError, setPhoneError] = useState<string>('');
+  const [emailError, setEmailError] = useState<string>('');
 
   if (!open) return null;
 
@@ -33,18 +36,7 @@ export const TambahPasienModal: React.FC<TambahPasienModalProps> = ({ open, onCl
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', paddingBottom: '0.75rem', borderBottom: '1px solid #f1f5f9' }}>
           <div>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>Tambah Pasien Baru</h3>
-            <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
-              Simpan identitas rekam medis pasien baru ke dalam database klinik.
-            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{ fontSize: '1.25rem', color: '#64748b', lineHeight: 1 }}
-            aria-label="Tutup modal"
-          >
-            &times;
-          </button>
         </div>
 
         <form
@@ -52,6 +44,18 @@ export const TambahPasienModal: React.FC<TambahPasienModalProps> = ({ open, onCl
             e.preventDefault();
             if (newPasienForm.nik.trim().length !== 16) {
               notify('NIK wajib berjumlah 16 digit angka.', 'error');
+              return;
+            }
+            const pErr = validatePhone(newPasienForm.no_telepon, true);
+            const eErr = newPasienForm.email.trim() ? validateEmail(newPasienForm.email, false) : null;
+            setPhoneError(pErr || '');
+            setEmailError(eErr || '');
+            if (pErr) {
+              notify(pErr, 'error');
+              return;
+            }
+            if (eErr) {
+              notify(eErr, 'error');
               return;
             }
             setNewPasienSubmitting(true);
@@ -67,7 +71,7 @@ export const TambahPasienModal: React.FC<TambahPasienModalProps> = ({ open, onCl
                 gol_darah: 'O',
                 status_pernikahan: 'MENIKAH',
                 pekerjaan: 'Lainnya',
-                email: newPasienForm.email.trim() || undefined,
+                email: newPasienForm.email.trim() ? normalizeEmail(newPasienForm.email) : undefined,
                 tanpa_kunjungan: true
               });
 
@@ -150,21 +154,36 @@ export const TambahPasienModal: React.FC<TambahPasienModalProps> = ({ open, onCl
               <input
                 type="tel"
                 required
+                maxLength={13}
                 className="dash-input"
-                placeholder="08xxxxxxxxxx"
+                placeholder="08xxxxxxxxxx (10-13 digit)"
                 value={newPasienForm.no_telepon}
-                onChange={(e) => setNewPasienForm({ ...newPasienForm, no_telepon: e.target.value })}
+                onChange={(e) => {
+                  const sanitized = sanitizePhoneInput(e.target.value);
+                  setNewPasienForm({ ...newPasienForm, no_telepon: sanitized });
+                  setPhoneError(sanitized ? validatePhone(sanitized, true) || '' : '');
+                }}
               />
+              {phoneError && (
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.73rem', color: '#dc2626', fontWeight: 600 }}>{phoneError}</p>
+              )}
             </div>
             <div>
               <label className="dash-label">Email (Opsional)</label>
               <input
                 type="email"
                 className="dash-input"
-                placeholder="pasien@email.com"
+                placeholder="pasien@email.com / mahasiswa@kampus.ac.id"
                 value={newPasienForm.email}
-                onChange={(e) => setNewPasienForm({ ...newPasienForm, email: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewPasienForm({ ...newPasienForm, email: val });
+                  setEmailError(val.trim() ? validateEmail(val, false) || '' : '');
+                }}
               />
+              {emailError && (
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.73rem', color: '#dc2626', fontWeight: 600 }}>{emailError}</p>
+              )}
             </div>
           </div>
 
@@ -185,7 +204,7 @@ export const TambahPasienModal: React.FC<TambahPasienModalProps> = ({ open, onCl
               Batal
             </button>
             <button type="submit" disabled={newPasienSubmitting} className="btn btn-primary">
-              {newPasienSubmitting ? 'Menyimpan...' : 'Simpan Pasien'}
+              {newPasienSubmitting ? 'Menyimpan...' : 'Simpan Data Pasien'}
             </button>
           </div>
         </form>

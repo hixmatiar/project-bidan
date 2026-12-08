@@ -8,6 +8,7 @@ export const pasienSearchSchema = z.object({
 
 export const walkInSchema = z
   .object({
+    pasien_id: uuidSchema.optional(),
     nik: nikSchema,
     nama: z.string().trim().min(1).max(100),
     jenis_kelamin: z.string().trim().min(1).max(20),
@@ -19,6 +20,7 @@ export const walkInSchema = z
     status_pernikahan: z.string().trim().min(1).max(20),
     pekerjaan: z.string().trim().max(100),
     email: optionalEmailSchema,
+    jenis_pembayaran: z.enum(['MANDIRI', 'BPJS', 'ASURANSI']).optional(),
     unit_id: uuidSchema.optional(),
     dpjp_staf_id: uuidSchema.optional(),
     penjamin_id: uuidSchema.optional(),

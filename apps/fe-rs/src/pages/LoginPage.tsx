@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import { apiClient, session } from '../api/client';
 import { authApi } from '../api/endpoints';
 import { pesanErrorApi } from '../api/errors';
@@ -6,6 +7,18 @@ import type { ApiSuccess, LoginResponse } from '../api/types';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
+}
+
+interface LockDetails {
+  sisa_detik?: number;
+  terkunci_sampai?: string;
+}
+
+interface LoginErrorBody {
+  error?: {
+    errorId?: string;
+    details?: LockDetails;
+  };
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
@@ -18,6 +31,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [resetEmail, setResetEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [lockUntil, setLockUntil] = useState<number | null>(null);
+  const [lockRemaining, setLockRemaining] = useState(0);
+
+  useEffect(() => {
+    if (!lockUntil) return;
+    const tick = () => {
+      const sisa = Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000));
+      setLockRemaining(sisa);
+      if (sisa === 0) setLockUntil(null);
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockUntil]);
 
   const bukaLupaSandi = () => {
     setResetStep('request');
@@ -88,7 +115,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         onLoginSuccess();
       }
     } catch (err: unknown) {
-      setError(pesanErrorApi(err, 'Gagal masuk. Periksa kembali kredensial Anda.'));
+      const apiError = axios.isAxiosError(err)
+        ? (err.response?.data as LoginErrorBody | undefined)?.error
+        : undefined;
+
+      if (apiError?.errorId === 'ERR-LOCK-01') {
+        const sisaDetik = Number(apiError.details?.sisa_detik);
+        const dariServer = apiError.details?.terkunci_sampai
+          ? new Date(apiError.details.terkunci_sampai).getTime()
+          : Number.NaN;
+        const until =
+          Number.isFinite(sisaDetik) && sisaDetik > 0
+            ? Date.now() + sisaDetik * 1000
+            : Number.isFinite(dariServer) && dariServer > Date.now()
+            ? dariServer
+            : Date.now() + 15 * 60 * 1000;
+        setLockRemaining(Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+        setLockUntil(until);
+        setError(null);
+      } else {
+        setError(pesanErrorApi(err, 'Gagal masuk. Periksa kembali kredensial Anda.'));
+      }
     } finally {
       setLoading(false);
     }
@@ -100,6 +147,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <h1 className="login-title">SIMRS</h1>
         <p className="login-subtitle">Sistem Informasi Rumah Sakit</p>
 
+        {lockUntil !== null && lockRemaining > 0 && (
+          <div className="alert alert-danger">
+            Akun terkunci karena 5 kali percobaan login gagal. Coba lagi dalam{' '}
+            {Math.floor(lockRemaining / 60)} menit {lockRemaining % 60} detik.
+          </div>
+        )}
         {error && <div className="alert alert-danger">{error}</div>}
         {notice && (
           <div

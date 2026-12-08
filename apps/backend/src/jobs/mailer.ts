@@ -27,13 +27,21 @@ export const verifyMailer = async (): Promise<boolean> => {
   if (!transport) {
     return false;
   }
-  try {
-    await transport.verify();
-    return true;
-  } catch (err) {
-    console.error('[mailer] verifikasi SMTP gagal:', err instanceof Error ? err.message : err);
-    return false;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await transport.verify();
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (attempt === 3) {
+        console.error('[mailer] verifikasi SMTP gagal:', message);
+        return false;
+      }
+      console.warn(`[mailer] verifikasi SMTP gagal (percobaan ${attempt}/3), mencoba lagi...`, message);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
   }
+  return false;
 };
 
 export const sendMail = async (

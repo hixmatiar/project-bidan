@@ -5,6 +5,7 @@ import type {
   BatchBody,
   ObatBody,
   ObatUpdateBody,
+  ResepListInput,
   ResepPengeluaranBody,
   RestockBody,
   StokListInput
@@ -60,6 +61,11 @@ export const listStokGudang = asyncHandler(async (req, res) => {
   return respond.ok(res, await service.listStokGudang(id));
 });
 
+export const listResep = asyncHandler(async (req, res) => {
+  const body = req.validated?.body as ResepListInput;
+  return respond.ok(res, await service.listResep(body));
+});
+
 export const pengeluaranResep = asyncHandler(async (req, res) => {
   const { id } = req.validated?.params as { id: string };
   const body = req.validated?.body as ResepPengeluaranBody;
@@ -76,5 +82,6 @@ export default {
   createBatch,
   listGudang,
   listStokGudang,
+  listResep,
   pengeluaranResep
 };

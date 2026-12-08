@@ -2,6 +2,8 @@ import React from 'react';
 import { KLINIK_INFO } from '../constants/klinik';
 
 export const Footer: React.FC = () => {
+  const waNumber = KLINIK_INFO.whatsapp.replace(/\D/g, '').replace(/^0/, '62');
+
   return (
     <footer id="kontak" className="main-footer">
       <div className="container">
@@ -54,8 +56,23 @@ export const Footer: React.FC = () => {
                 <div>
                   <div style={{ color: '#ffffff', fontWeight: 600 }}>Hotline / WhatsApp (24 Jam):</div>
                   <a href={`tel:${KLINIK_INFO.telepon}`} style={{ color: '#fcd34d' }}>{KLINIK_INFO.telepon}</a>
+                  <span style={{ color: '#64748b', margin: '0 0.35rem' }}>•</span>
+                  <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" style={{ color: '#fcd34d' }}>WhatsApp</a>
                 </div>
               </li>
+
+              {KLINIK_INFO.email && (
+                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem' }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fcd34d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '2px' }}>
+                    <rect x="2" y="4" width="20" height="16" rx="2"/>
+                    <path d="m22 7-10 6L2 7"/>
+                  </svg>
+                  <div>
+                    <div style={{ color: '#ffffff', fontWeight: 600 }}>Email:</div>
+                    <a href={`mailto:${KLINIK_INFO.email}`} style={{ color: '#fcd34d' }}>{KLINIK_INFO.email}</a>
+                  </div>
+                </li>
+              )}
 
               <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem' }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fcd34d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '2px' }}>
@@ -77,7 +94,7 @@ export const Footer: React.FC = () => {
                 </svg>
                 <div>
                   <div style={{ color: '#ffffff', fontWeight: 600 }}>Sesi Konsultasi & ANC:</div>
-                  <div>Sesi: 08:00 - 12:00 | 16:00 - 20:00 WIB</div>
+                  <div>{KLINIK_INFO.jadwal_sesi}</div>
                 </div>
               </li>
             </ul>

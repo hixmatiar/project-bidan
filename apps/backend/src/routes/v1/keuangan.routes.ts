@@ -5,7 +5,7 @@ import { validate } from './_validate';
 import { defineRoute } from './_registry';
 import { emptyBodySchema, idParams } from '../../validation/common';
 import { ADMIN_LOKAL, KASIR, P } from '../../auth/profiles';
-import { bayarSchema, hargaSchema, refParams, rekapPendapatanSchema, tagihanListSchema } from '../../validation/keuangan';
+import { bayarSchema, hargaListSchema, hargaSchema, refParams, rekapPendapatanSchema, tagihanListSchema } from '../../validation/keuangan';
 import {
   bayar,
   detailTagihan,
@@ -103,11 +103,11 @@ defineRoute(
     path: '/harga/list',
     auth: true,
     profiles: HARGA_BACA,
-    schemas: { body: emptyBodySchema }
+    schemas: { body: hargaListSchema }
   },
   authenticate,
   requireProfiles(...HARGA_BACA),
-  validate({ body: emptyBodySchema }),
+  validate({ body: hargaListSchema }),
   listHarga
 );
 

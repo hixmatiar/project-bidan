@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient, session } from '../api/client';
+import { authApi } from '../api/endpoints';
 import { KLINIK_INFO } from '../constants/klinik';
 import { LayananItem, SesiPraktikItem } from '../api/types';
 import { pesanErrorApi } from '../api/errors';
+import { normalizeEmail, sanitizePhoneInput, validateEmail, validatePhone } from '../utils/validators';
 
 export const formatJam = (val: any): string => {
   if (!val) return '08:00';
@@ -31,7 +33,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   const [layananList, setLayananList] = useState<LayananItem[]>([]);
   const [sesiList, setSesiList] = useState<SesiPraktikItem[]>([]);
 
-  const isAlreadyLoggedIn = Boolean(session.bacaToken() && localStorage.getItem('bidan_user_role') === 'PASIEN');
+  const isAlreadyLoggedIn = Boolean(session.bacaToken());
+  const [loadedPasienId, setLoadedPasienId] = useState<string | undefined>(undefined);
+  const [profilePenjamin, setProfilePenjamin] = useState<string>('MANDIRI');
 
   const [successTicket, setSuccessTicket] = useState<{
     kode: string;
@@ -50,7 +54,6 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     no_hp: '',
     email: '',
     jenis_kelamin: 'P' as 'P' | 'L',
-    tanggal: new Date().toISOString().split('T')[0] || '',
     sesi_id: '',
     layanan_id: selectedLayanan ? selectedLayanan.layanan_id : '',
     keluhan: ''
@@ -65,6 +68,8 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
       const savedNik = localStorage.getItem('bidan_user_nik') || '';
       const savedEmail = localStorage.getItem('bidan_user_email') || '';
       const savedNoHp = localStorage.getItem('bidan_user_no_hp') || '';
+      const savedPasienId = localStorage.getItem('bidan_user_pasien_id') || undefined;
+      setLoadedPasienId(savedPasienId);
       setFormData(prev => ({
         ...prev,
         username: savedUser || prev.username,
@@ -73,6 +78,35 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         email: savedEmail || prev.email,
         no_hp: savedNoHp || prev.no_hp
       }));
+
+      authApi
+        .me()
+        .then((res) => {
+          const me: any = res.data?.data;
+          if (!me) return;
+          if (me.pasien_id) {
+            setLoadedPasienId(String(me.pasien_id));
+            localStorage.setItem('bidan_user_pasien_id', String(me.pasien_id));
+          }
+          if (me.jenis_pembayaran) {
+            setProfilePenjamin(String(me.jenis_pembayaran));
+          }
+          if (me.nama) localStorage.setItem('bidan_pasien_nama', String(me.nama));
+          if (me.nik) localStorage.setItem('bidan_user_nik', String(me.nik));
+          if (me.email) localStorage.setItem('bidan_user_email', String(me.email));
+          const hp = me.no_telepon || me.no_hp || '';
+          if (hp) localStorage.setItem('bidan_user_no_hp', String(hp));
+
+          setFormData((prev) => ({
+            ...prev,
+            nama: String(me.nama || prev.nama || ''),
+            nik: String(me.nik || prev.nik || ''),
+            email: String(me.email || prev.email || ''),
+            no_hp: String(hp || prev.no_hp || ''),
+            jenis_kelamin: String(me.jenis_kelamin || prev.jenis_kelamin || 'P').toUpperCase().startsWith('L') ? 'L' : 'P'
+          }));
+        })
+        .catch(() => {});
     }
 
     // Ambil daftar layanan dari database
@@ -110,10 +144,14 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             const sisa = typeof s.sisa_kuota === 'number' ? s.sisa_kuota : kuotaMaks;
             const jMulai = formatJam(s.jam_mulai || (idx === 0 ? '08:00' : '16:00'));
             const jSelesai = formatJam(s.jam_selesai || (idx === 0 ? '12:00' : '20:00'));
-            const tglLabel = s.tanggal ? `${String(s.tanggal).split('T')[0]} ` : '';
+            const tglVal = s.tanggal ? String(s.tanggal).split('T')[0] : '';
+            const jamMulaiHour = parseInt(jMulai.slice(0, 2), 10) || 8;
+            const namaSesiBersih =
+              jamMulaiHour < 12 ? 'Sesi Pagi' : jamMulaiHour < 15 ? 'Sesi Siang' : 'Sesi Sore';
             return {
               sesi_id: s.jadwal_id || s.sesi_id || `SESI-${idx}`,
-              nama: `Sesi ${tglLabel}(${jMulai} - ${jSelesai} WIB)`,
+              nama: namaSesiBersih,
+              tanggal: tglVal,
               jam_mulai: jMulai,
               jam_selesai: jSelesai,
               kuota_maks: kuotaMaks,
@@ -166,28 +204,36 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
       setIsSubmitting(false);
       return;
     }
-    if (!formData.email || !formData.email.includes('@')) {
-      setErrorMessage('Email aktif wajib diisi untuk pengiriman notifikasi tiket');
+    const emailErr = validateEmail(formData.email, !isAlreadyLoggedIn);
+    if (emailErr) {
+      setErrorMessage(emailErr);
+      setIsSubmitting(false);
+      return;
+    }
+    const phoneErr = validatePhone(formData.no_hp, !isAlreadyLoggedIn);
+    if (phoneErr) {
+      setErrorMessage(phoneErr);
       setIsSubmitting(false);
       return;
     }
 
     try {
-      // 1. Cek pasien terdaftar
-      let existingPasienId: string | undefined = undefined;
-      try {
-        const checkRes = await apiClient.post<{ success: boolean; data?: { terdaftar: boolean; pasien_id?: string } }>('/public/pasien/cek', {
-          nik: formData.nik.trim()
-        });
-        if (checkRes.data?.data?.terdaftar && checkRes.data.data.pasien_id) {
-          existingPasienId = checkRes.data.data.pasien_id;
+      // 1. Gunakan pasien_id dari sesi aktif (/auth/me) atau cek NIK
+      let existingPasienId: string | undefined = loadedPasienId;
+      if (!existingPasienId) {
+        try {
+          const checkRes = await apiClient.post<{ success: boolean; data?: { terdaftar: boolean; pasien_id?: string } }>('/public/pasien/cek', {
+            nik: formData.nik.trim()
+          });
+          if (checkRes.data?.data?.terdaftar && checkRes.data.data.pasien_id) {
+            existingPasienId = checkRes.data.data.pasien_id;
+          }
+        } catch {
+          // Fallback
         }
-      } catch {
-        // Fallback
       }
 
       // 2. Direct call ke database endpoint: POST /api/v1/public/reservasi
-      // Menyimpan data pasien, akun pengguna (PASIEN), dan tiket reservasi ke SQL Server
       const res = await apiClient.post('/public/reservasi', {
         pasien_id: existingPasienId,
         jadwal_id: formData.sesi_id,
@@ -195,13 +241,11 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         layanan_id: formData.layanan_id,
         metode_daftar: 'ONLINE',
         nama: formData.nama.trim(),
-        username: (formData.username || formData.nama).trim(),
         nik: formData.nik.trim(),
         password: formData.password || undefined,
         no_hp: formData.no_hp.trim(),
-        email: formData.email.trim(),
+        email: formData.email.trim() ? normalizeEmail(formData.email) : '',
         jenis_kelamin: formData.jenis_kelamin,
-        tanggal: formData.tanggal,
         keluhan: formData.keluhan.trim()
       });
 
@@ -215,11 +259,11 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
 
       const newTicketObj = {
         kode: d.kode_reservasi || `RES-${Date.now().toString().slice(-6)}`,
-        nomorAntrean: d.nomor_antrean ? `A-${String(d.nomor_antrean).padStart(3, '0')}` : `A-${Math.floor(Math.random() * 20 + 1).toString().padStart(3, '0')}`,
+        nomorAntrean: d.nomor_antrean ? `A${String(d.nomor_antrean).padStart(3, '0')}` : '-',
         estimasiJam: sesiTimeClean,
         layananNama: targetLayanan?.nama || 'Pemeriksaan Medis',
         sesiNama: targetSesi?.nama || 'Sesi Terjadwal',
-        tanggal: formData.tanggal,
+        tanggal: targetSesi?.tanggal || '',
         nama: formData.nama.trim(),
         nik: formData.nik.trim()
       };
@@ -229,7 +273,16 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
       localStorage.setItem('bidan_pasien_nama', formData.nama.trim());
       setStep(3);
     } catch (err: unknown) {
-      const msg = pesanErrorApi(err, 'Gagal memproses reservasi ke database. Pastikan data lengkap.');
+      let msg = pesanErrorApi(err, 'Gagal memproses reservasi ke database. Pastikan data lengkap.');
+      const details = (err as { response?: { data?: { error?: { details?: { existing_reservasi?: any } } } } })
+        ?.response?.data?.error?.details;
+      const existing = details?.existing_reservasi;
+      if (existing) {
+        const noAnt = existing.nomor_antrean ? `A${String(existing.nomor_antrean).padStart(3, '0')}` : '-';
+        const tglAnt = existing.tanggal_antrean || '-';
+        const jamAnt = existing.jam_mulai && existing.jam_selesai ? `${existing.jam_mulai} - ${existing.jam_selesai} WIB` : '-';
+        msg = `${msg} (No. Antrean: ${noAnt} | Tanggal: ${tglAnt} | Sesi: ${jamAnt} | Status: ${existing.status || 'MENUNGGU'})`;
+      }
       setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
@@ -298,7 +351,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 <select
                   value={formData.layanan_id}
                   onChange={(e) => setFormData({ ...formData, layanan_id: e.target.value })}
-                  style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
+                  style={{ width: '100%', padding: '0.75rem 2.25rem 0.75rem 0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
                 >
                   <option value="">-- Pilih Layanan Kebidanan --</option>
                   {layananList.map((l) => (
@@ -309,37 +362,32 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 </select>
               </div>
 
-              <div className="dash-grid-2" style={{ marginBottom: '1.25rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.5rem' }}>
-                    Tanggal Rencana Kunjungan
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.tanggal}
-                    min={new Date().toISOString().split('T')[0]}
-                    onChange={(e) => setFormData({ ...formData, tanggal: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.5rem' }}>
-                    Pilihan Sesi Praktik *
-                  </label>
-                  <select
-                    value={formData.sesi_id}
-                    onChange={(e) => setFormData({ ...formData, sesi_id: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
-                  >
-                    <option value="">-- Tolong Pilih Sesi Jadwal --</option>
-                    {sesiList.map((s) => (
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.5rem' }}>
+                  Pilihan Sesi Praktik *
+                </label>
+                <select
+                  value={formData.sesi_id}
+                  onChange={(e) => setFormData({ ...formData, sesi_id: e.target.value })}
+                  style={{ width: '100%', padding: '0.75rem 2.25rem 0.75rem 0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
+                >
+                  <option value="">-- Tolong Pilih Sesi Jadwal --</option>
+                  {sesiList.map((s) => {
+                    const tglOpt = s.tanggal
+                      ? (() => {
+                          const dt = new Date(`${s.tanggal}T00:00:00`);
+                          return Number.isNaN(dt.getTime())
+                            ? s.tanggal
+                            : dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+                        })()
+                      : '';
+                    return (
                       <option key={s.sesi_id} value={s.sesi_id} disabled={s.sisa_kuota <= 0}>
-                        {s.nama} ({s.jam_mulai} - {s.jam_selesai} WIB) - Sisa {s.sisa_kuota} Kuota {s.sisa_kuota <= 0 ? '(Penuh)' : ''}
+                        {tglOpt ? `${tglOpt} — ` : ''}{s.nama} ({s.jam_mulai} - {s.jam_selesai} WIB) — Sisa {s.sisa_kuota} Kuota {s.sisa_kuota <= 0 ? '(Penuh)' : ''}
                       </option>
-                    ))}
-                  </select>
-                </div>
+                    );
+                  })}
+                </select>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -378,143 +426,127 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 {isAlreadyLoggedIn ? 'Lengkapi keluhan kunjungan Anda di bawah ini.' : 'Buat akun pasien untuk memantau antrean dan jadwal kontrol selanjutnya.'}
               </p>
 
-              <div className="dash-grid-2" style={{ marginBottom: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Nama Lengkap Pasien *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Contoh: Ratna Dewi"
-                    value={formData.nama}
-                    onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
-                  />
+              {isAlreadyLoggedIn ? (
+                <div style={{ marginBottom: '1.15rem', padding: '0.95rem 1rem', background: '#f0fdf4', borderRadius: '12px', border: '1px solid #bbf7d0' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#166534', textTransform: 'uppercase', marginBottom: '0.45rem' }}>
+                    Profil Pasien Terdaftar (Otomatis dari Sesi Login)
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem 0.75rem', fontSize: '0.84rem', color: '#14532d' }}>
+                    <div><strong>Nama:</strong> {formData.nama || '-'}</div>
+                    <div><strong>NIK:</strong> <span style={{ fontFamily: 'monospace' }}>{formData.nik || '-'}</span></div>
+                    <div><strong>No. HP:</strong> {formData.no_hp || '-'}</div>
+                    <div><strong>Email:</strong> {formData.email || '-'}</div>
+                    <div><strong>Jenis Kelamin:</strong> {formData.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'}</div>
+                    <div><strong>Penjamin:</strong> {profilePenjamin}</div>
+                  </div>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Jenis Kelamin *
-                  </label>
-                  <select
-                    required
-                    value={formData.jenis_kelamin}
-                    onChange={(e) => setFormData({ ...formData, jenis_kelamin: e.target.value as 'P' | 'L' })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none', background: '#ffffff' }}
-                  >
-                    <option value="P">Perempuan (P)</option>
-                    <option value="L">Laki-laki (L)</option>
-                  </select>
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div className="dash-grid-2" style={{ marginBottom: '1rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
+                        Nama Lengkap Pasien *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Contoh: Ratna Dewi"
+                        value={formData.nama}
+                        onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
+                        Nomor Induk Kependudukan (NIK) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={16}
+                        placeholder="16 digit NIK terdaftar"
+                        value={formData.nik}
+                        onChange={(e) => setFormData({ ...formData, nik: e.target.value.replace(/\D/g, '') })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none', fontFamily: 'monospace' }}
+                      />
+                    </div>
+                  </div>
 
-              <div className="dash-grid-2" style={{ marginBottom: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Username Panel Pasien *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={isAlreadyLoggedIn}
-                    placeholder="Contoh: ratnadewi"
-                    value={formData.username}
-                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none', background: isAlreadyLoggedIn ? '#f8fafc' : '#ffffff' }}
-                  />
-                </div>
+                  <div style={{ marginBottom: '1rem' }}>
+                    <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
+                      Kata Sandi Akun Pasien * (Minimal 8 karakter)
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      placeholder="Masukkan kata sandi untuk login"
+                      value={formData.password}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
+                    />
+                  </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Nomor Induk Kependudukan (NIK) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={16}
-                    placeholder="16 digit NIK terdaftar"
-                    value={formData.nik}
-                    onChange={(e) => setFormData({ ...formData, nik: e.target.value.replace(/\D/g, '') })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none', fontFamily: 'monospace' }}
-                  />
-                </div>
-              </div>
+                  <div className="dash-grid-2" style={{ marginBottom: '1rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
+                        Email Aktif * (Notifikasi &amp; Reset OTP)
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="nama@email.com"
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
+                      />
+                    </div>
 
-              {!isAlreadyLoggedIn && (
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Kata Sandi Akun Pasien * (Minimal 8 karakter)
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    placeholder="Masukkan kata sandi untuk login"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
-                  />
-                </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
+                        Nomor WhatsApp / HP Aktif *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        maxLength={13}
+                        placeholder="081234567890"
+                        value={formData.no_hp}
+                        onChange={(e) => setFormData({ ...formData, no_hp: sanitizePhoneInput(e.target.value) })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: '1rem', background: '#faf5fe', padding: '0.85rem 1rem', borderRadius: '10px', border: '1px solid #efe8f6' }}>
+                    <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
+                      Jenis Kelamin Pasien *
+                    </label>
+                    <div style={{ display: 'flex', gap: '2rem', alignItems: 'center' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', cursor: 'pointer', fontWeight: 600, color: 'var(--color-slate-800)' }}>
+                        <input
+                          type="radio"
+                          name="modal_jenis_kelamin"
+                          value="P"
+                          checked={formData.jenis_kelamin === 'P'}
+                          onChange={() => setFormData({ ...formData, jenis_kelamin: 'P' })}
+                        />
+                        <span>Perempuan (Ibu Hamil / Bersalin / Anak P)</span>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', cursor: 'pointer', fontWeight: 600, color: 'var(--color-slate-800)' }}>
+                        <input
+                          type="radio"
+                          name="modal_jenis_kelamin"
+                          value="L"
+                          checked={formData.jenis_kelamin === 'L'}
+                          onChange={() => setFormData({ ...formData, jenis_kelamin: 'L' })}
+                        />
+                        <span>Laki-laki (Bayi / Pasien Anak L)</span>
+                      </label>
+                    </div>
+                  </div>
+                </>
               )}
-
-              <div className="dash-grid-2" style={{ marginBottom: '1rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Email Aktif * (Notifikasi &amp; Reset OTP)
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="nama@email.com"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                    Nomor WhatsApp / HP Aktif *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="08123456789"
-                    value={formData.no_hp}
-                    onChange={(e) => setFormData({ ...formData, no_hp: e.target.value })}
-                    style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-medium)', fontSize: '0.9375rem', outline: 'none' }}
-                  />
-                </div>
-              </div>
-
-              {/* Pilihan Jenis Kelamin (P / L) */}
-              <div style={{ marginBottom: '1rem', background: '#faf5fe', padding: '0.85rem 1rem', borderRadius: '10px', border: '1px solid #efe8f6' }}>
-                <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
-                  Jenis Kelamin Pasien *
-                </label>
-                <div style={{ display: 'flex', gap: '2rem', alignItems: 'center' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', cursor: 'pointer', fontWeight: 600, color: 'var(--color-slate-800)' }}>
-                    <input
-                      type="radio"
-                      name="modal_jenis_kelamin"
-                      value="P"
-                      checked={formData.jenis_kelamin === 'P'}
-                      onChange={() => setFormData({ ...formData, jenis_kelamin: 'P' })}
-                    />
-                    <span>Perempuan (Ibu Hamil / Bersalin / Anak P)</span>
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', cursor: 'pointer', fontWeight: 600, color: 'var(--color-slate-800)' }}>
-                    <input
-                      type="radio"
-                      name="modal_jenis_kelamin"
-                      value="L"
-                      checked={formData.jenis_kelamin === 'L'}
-                      onChange={() => setFormData({ ...formData, jenis_kelamin: 'L' })}
-                    />
-                    <span>Laki-laki (Bayi / Pasien Anak L)</span>
-                  </label>
-                </div>
-              </div>
 
               <div style={{ marginBottom: '1.5rem' }}>
                 <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--color-slate-700)', marginBottom: '0.4rem' }}>
@@ -569,18 +601,34 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Nomor Antrean Anda
                 </span>
-                <div style={{ fontSize: '3rem', fontWeight: 900, color: 'var(--color-primary-dark)', margin: '0.5rem 0' }}>
+                <div style={{ fontSize: '3rem', fontWeight: 900, color: 'var(--color-primary-dark)', margin: '0.5rem 0', lineHeight: 1.1 }}>
                   {successTicket.nomorAntrean}
                 </div>
-                <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--color-slate-800)' }}>
+                <div style={{ fontSize: '0.925rem', fontWeight: 700, color: 'var(--color-slate-800)' }}>
                   {successTicket.layananNama}
                 </div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--color-slate-600)', marginTop: '0.25rem', fontWeight: 600 }}>
-                  {successTicket.sesiNama} ({successTicket.estimasiJam})
+                <div style={{ fontSize: '0.84rem', color: 'var(--color-slate-700)', marginTop: '0.45rem', fontWeight: 600 }}>
+                  {(() => {
+                    const cleanSesi = (successTicket.sesiNama || '')
+                      .replace(/\([^)]*WIB[^)]*\)/gi, '')
+                      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '')
+                      .replace(/\s+/g, ' ')
+                      .trim();
+                    return cleanSesi && cleanSesi !== 'Sesi'
+                      ? `${cleanSesi} • ${successTicket.estimasiJam}`
+                      : successTicket.estimasiJam;
+                  })()}
                 </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-slate-500)', marginTop: '0.15rem' }}>
-                  Tanggal Kunjungan: {successTicket.tanggal}
-                </div>
+                {successTicket.tanggal && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--color-slate-500)', marginTop: '0.25rem' }}>
+                    Tanggal Kunjungan: {(() => {
+                      const d = new Date(`${String(successTicket.tanggal).slice(0, 10)}T00:00:00`);
+                      return isNaN(d.getTime())
+                        ? successTicket.tanggal
+                        : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+                    })()}
+                  </div>
+                )}
               </div>
 
               <p style={{ fontSize: '0.8125rem', color: 'var(--color-slate-500)', marginBottom: '1.5rem' }}>

@@ -670,9 +670,6 @@ export const LaporanOperasionalView: React.FC = () => {
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
                   Tren Diagnosis Terbanyak (ICD-10)
                 </h3>
-                <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '0.15rem 0 0' }}>
-                  Tidak menghitung ganda kunjungan asal yang telah dikoreksi.
-                </p>
               </div>
               <div className="dash-table-wrap">
                 <table className="dash-table">
@@ -711,9 +708,6 @@ export const LaporanOperasionalView: React.FC = () => {
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
                   Tren Jenis Layanan Medis Terbanyak
                 </h3>
-                <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '0.15rem 0 0' }}>
-                  Frekuensi tindakan kebidanan pada periode terpilih.
-                </p>
               </div>
               <div className="dash-table-wrap">
                 <table className="dash-table">

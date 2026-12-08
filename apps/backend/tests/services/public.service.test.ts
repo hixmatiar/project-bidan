@@ -100,7 +100,6 @@ describe('PublicService', () => {
       pasienId: 'pasien-1',
       jadwalId: 'jadwal-1',
       layananId: 'layanan-1',
-      nomor: 3,
       offset: 60,
       jam: '08:00',
       metode: 'ONLINE'

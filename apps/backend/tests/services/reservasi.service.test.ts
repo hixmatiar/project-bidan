@@ -44,7 +44,7 @@ describe('ReservasiService', () => {
   test('list membatasi limit maksimal 200', () => {
     service.list({ limit: 9999, tanggal: '2026-11-20' });
 
-    expect(repo.list).toHaveBeenCalledWith(200, '2026-11-20');
+    expect(repo.list).toHaveBeenCalledWith(200, '2026-11-20', 1);
   });
 
   test('reschedule menolak jadwal yang tidak ada', async () => {

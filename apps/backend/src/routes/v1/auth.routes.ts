@@ -12,6 +12,7 @@ import {
   resetVerifySchema
 } from '../../validation/auth';
 import {
+  getMe,
   login,
   logout,
   refresh,
@@ -64,6 +65,21 @@ defineRoute(
   requireProfiles(...SEMUA_AUTH),
   validate({ body: emptyBodySchema }),
   refresh
+);
+
+defineRoute(
+  router,
+  {
+    method: 'post',
+    path: '/auth/me',
+    auth: true,
+    profiles: SEMUA_AUTH,
+    schemas: { body: emptyBodySchema }
+  },
+  authenticate,
+  requireProfiles(...SEMUA_AUTH),
+  validate({ body: emptyBodySchema }),
+  getMe
 );
 
 defineRoute(

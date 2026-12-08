@@ -34,7 +34,9 @@ const buatRepo = () => ({
   closeHargaObat: jest.fn().mockResolvedValue(undefined),
   insertHargaObat: jest.fn(),
   riwayatHargaLayanan: jest.fn().mockResolvedValue([]),
-  riwayatHargaObat: jest.fn().mockResolvedValue([])
+  riwayatHargaObat: jest.fn().mockResolvedValue([]),
+  listSemuaRiwayatHargaObat: jest.fn().mockResolvedValue({ rows: [], total: 0 }),
+  listSemuaRiwayatHargaLayanan: jest.fn().mockResolvedValue({ rows: [], total: 0 })
 });
 
 type RepoMock = ReturnType<typeof buatRepo>;
@@ -51,6 +53,63 @@ describe('KeuanganService', () => {
     service = buatService(repo);
   });
 
+  test('listHarga mengembalikan riwayat layanan dan obat', async () => {
+    repo.listSemuaRiwayatHargaLayanan.mockResolvedValue({
+      rows: [{ harga: 50000, nama: 'Konsultasi' }],
+      total: 1
+    });
+    repo.listSemuaRiwayatHargaObat.mockResolvedValue({
+      rows: [{ harga_jual: 1000 }],
+      total: 1
+    });
+
+    const hasil = await service.listHarga();
+
+    expect(hasil.riwayat_layanan).toEqual([{ harga: 50000, nama: 'Konsultasi' }]);
+    expect(hasil.riwayat_obat).toEqual([{ harga_jual: 1000 }]);
+    expect(hasil.riwayat_layanan_meta).toEqual({
+      page: 1,
+      limit: 10,
+      total: 1,
+      total_pages: 1
+    });
+    expect(hasil.riwayat_obat_meta).toEqual({
+      page: 1,
+      limit: 10,
+      total: 1,
+      total_pages: 1
+    });
+    expect(repo.listSemuaRiwayatHargaLayanan).toHaveBeenCalledWith(10, 0);
+    expect(repo.listSemuaRiwayatHargaObat).toHaveBeenCalledWith(10, 0);
+  });
+
+  test('listHarga memakai limit dan offset halaman yang diminta', async () => {
+    repo.listSemuaRiwayatHargaLayanan.mockResolvedValue({ rows: [], total: 25 });
+    repo.listSemuaRiwayatHargaObat.mockResolvedValue({ rows: [], total: 25 });
+
+    const hasil = await service.listHarga({
+      riwayat_layanan_page: 2,
+      riwayat_layanan_limit: 10,
+      riwayat_obat_page: 2,
+      riwayat_obat_limit: 10
+    });
+
+    expect(repo.listSemuaRiwayatHargaLayanan).toHaveBeenCalledWith(10, 10);
+    expect(repo.listSemuaRiwayatHargaObat).toHaveBeenCalledWith(10, 10);
+    expect(hasil.riwayat_layanan_meta).toEqual({
+      page: 2,
+      limit: 10,
+      total: 25,
+      total_pages: 3
+    });
+    expect(hasil.riwayat_obat_meta).toEqual({
+      page: 2,
+      limit: 10,
+      total: 25,
+      total_pages: 3
+    });
+  });
+
   test('detailTagihan memakai tagihan yang sudah ada', async () => {
     repo.findTagihanIdByKunjungan.mockResolvedValue('tagihan-1');
     repo.findTagihan.mockResolvedValue({ tagihan_id: 'tagihan-1', total_tagihan: 100 });
@@ -58,7 +117,12 @@ describe('KeuanganService', () => {
     const hasil = await service.detailTagihan('kunjungan-1');
 
     expect(repo.createTagihan).not.toHaveBeenCalled();
-    expect(hasil).toEqual({ tagihan_id: 'tagihan-1', total_tagihan: 100, rincian: [] });
+    expect(hasil).toEqual({
+      tagihan_id: 'tagihan-1',
+      total_tagihan: 100,
+      rincian: [],
+      riwayat_pembayaran: []
+    });
   });
 
   test('detailTagihan membuat tagihan baru bila belum ada', async () => {

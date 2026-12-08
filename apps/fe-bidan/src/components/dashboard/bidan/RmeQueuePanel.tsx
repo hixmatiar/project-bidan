@@ -25,7 +25,7 @@ export const RmeQueuePanel: React.FC<RmeQueuePanelProps> = ({
   onSelectPatient,
   notify
 }) => {
-  const queueList = queue;
+  const queueList = queue.filter((q) => q.status !== 'SELESAI');
   const registeredPatients = patients;
   const resolvePatientRecord = (raw: any) => resolvePatientRecordBase(raw, registeredPatients, queueList);
   const activePatientView = resolvePatientRecord(selectedRmePatient);
@@ -65,7 +65,7 @@ export const RmeQueuePanel: React.FC<RmeQueuePanelProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
         <div>
           <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a' }}>Daftar Pasien Periksa</div>
-          <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Pilih pasien untuk mengisi RME SOAP</div>
+          {/* <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Pilih pasien untuk mengisi RME SOAP</div> */}
         </div>
       </div>
 
@@ -153,9 +153,9 @@ export const RmeQueuePanel: React.FC<RmeQueuePanelProps> = ({
             visibleQueueCards.map((q, idx) => {
               const resolvedQ = resolvePatientRecord(q);
               const isSelected = Boolean(
-                activePatientView &&
-                  ((resolvedQ?.pasien_id && activePatientView.pasien_id === resolvedQ.pasien_id) ||
-                    (resolvedQ?.nik && activePatientView.nik === resolvedQ.nik))
+                activePatientView?.reservasi_id &&
+                  q.reservasi_id &&
+                  activePatientView.reservasi_id === q.reservasi_id
               );
 
               return (
@@ -163,7 +163,7 @@ export const RmeQueuePanel: React.FC<RmeQueuePanelProps> = ({
                   key={q.reservasi_id || `${q.no}-${idx}`}
                   type="button"
                   className={`rme-patient-card ${isSelected ? 'selected' : ''}`}
-                  onClick={() => onSelectPatient(resolvedQ || q, false)}
+                  onClick={() => onSelectPatient(q, false)}
                 >
                   <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.7rem', marginBottom: '0.22rem' }}>
                     <span style={{ fontWeight: 700, color: q.status === 'DIPANGGIL' ? 'var(--color-primary)' : q.status === 'SELESAI' ? '#059669' : '#475569' }}>

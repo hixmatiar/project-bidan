@@ -9,13 +9,16 @@ export type AdminTab =
   | 'pendaftaran'
   | 'pasien'
   | 'sesi'
+  | 'layanan'
   | 'kasir'
   | 'keuangan'
+  | 'laporan'
   | 'stok'
   | 'riwayat_harga'
+  | 'konten'
   | 'email';
-export type BidanTab = 'beranda' | 'laporan' | 'rekap' | 'input' | 'riwayat';
-export type PasienTab = 'tiket' | 'lokasi';
+export type BidanTab = 'beranda' | 'rekap' | 'input' | 'riwayat';
+export type PasienTab = 'tiket' | 'riwayat' | 'lokasi';
 
 interface DashboardSidebarProps {
   currentRole: Role;
@@ -33,7 +36,6 @@ interface DashboardSidebarProps {
   onSelectAdminTab: (tab: AdminTab) => void;
   onSelectBidanTab: (tab: BidanTab) => void;
   onSelectPasienTab: (tab: PasienTab) => void;
-  onOpenPatientReservation: () => void;
   onGoToHome?: () => void;
   onLogout: () => void;
 }
@@ -54,7 +56,6 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   onSelectAdminTab,
   onSelectBidanTab,
   onSelectPasienTab,
-  onOpenPatientReservation,
   onGoToHome,
   onLogout
 }) => {
@@ -63,6 +64,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   );
   const [navTooltip, setNavTooltip] = useState<{ label: string; top: number } | null>(null);
   const [unpaidCount, setUnpaidCount] = useState<number>(0);
+  const sidebarDisplayName = currentRole === 'DOKTER' ? 'Bidan' : activeUserName;
 
   const toggleSidebarCollapse = () => {
     setSidebarCollapsed((prev) => {
@@ -264,10 +266,28 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     <span>Inventaris Obat &amp; Alkes</span>
                   </span>
                 </button>
-                <button type="button" className={`dash-nav-item ${adminTab === 'riwayat_harga' ? 'active' : ''}`} onClick={() => onSelectAdminTab('riwayat_harga')} {...navHoverProps('Riwayat Harga Obat')}>
+                <button type="button" className={`dash-nav-item ${adminTab === 'riwayat_harga' ? 'active' : ''}`} onClick={() => onSelectAdminTab('riwayat_harga')} {...navHoverProps('Riwayat Harga Obat & Layanan')}>
                   <span className="dash-nav-item-left">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-                    <span>Riwayat Harga Obat</span>
+                    <span>Riwayat Harga</span>
+                  </span>
+                </button>
+                <button type="button" className={`dash-nav-item ${adminTab === 'layanan' ? 'active' : ''}`} onClick={() => onSelectAdminTab('layanan')} {...navHoverProps('Kelola Layanan Medis')}>
+                  <span className="dash-nav-item-left">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                    <span>Kelola Layanan</span>
+                  </span>
+                </button>
+                <button type="button" className={`dash-nav-item ${adminTab === 'laporan' ? 'active' : ''}`} onClick={() => onSelectAdminTab('laporan')} {...navHoverProps('Laporan Operasional & Efek Harga')}>
+                  <span className="dash-nav-item-left">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    <span>Laporan Operasional</span>
+                  </span>
+                </button>
+                <button type="button" className={`dash-nav-item ${adminTab === 'konten' ? 'active' : ''}`} onClick={() => onSelectAdminTab('konten')} {...navHoverProps('Konten Halaman Publik')}>
+                  <span className="dash-nav-item-left">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    <span>Konten Publik</span>
                   </span>
                 </button>
                 <button type="button" className={`dash-nav-item ${adminTab === 'email' ? 'active' : ''}`} onClick={() => onSelectAdminTab('email')} {...navHoverProps('Notifikasi Email')}>
@@ -309,19 +329,6 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     <span>Dashboard Internal</span>
                   </span>
                 </button>
-                {authenticatedRole === 'DOKTER' && (
-                  <button
-                    type="button"
-                    className={`dash-nav-item ${rmeTab === 'laporan' ? 'active' : ''}`}
-                    onClick={() => onSelectBidanTab('laporan')}
-                    {...navHoverProps('Laporan Operasional & Efek Harga')}
-                  >
-                    <span className="dash-nav-item-left">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                      <span>Laporan Operasional</span>
-                    </span>
-                  </button>
-                )}
                 <button
                   type="button"
                   className={`dash-nav-item ${rmeTab === 'rekap' ? 'active' : ''}`}
@@ -341,7 +348,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                   type="button"
                   className={`dash-nav-item ${rmeTab === 'input' ? 'active' : ''}`}
                   onClick={() => onSelectBidanTab('input')}
-                  {...navHoverProps('Input Pemeriksaan (SOAP)')}
+                  {...navHoverProps('Input Pemeriksaan')}
                 >
                   <span className="dash-nav-item-left">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -398,24 +405,13 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               </button>
               <button
                 type="button"
-                className="dash-nav-item"
-                onClick={onOpenPatientReservation}
-                {...navHoverProps('Buat Reservasi Baru')}
+                className={`dash-nav-item ${pasienTab === 'riwayat' ? 'active' : ''}`}
+                onClick={() => onSelectPasienTab('riwayat')}
+                {...navHoverProps('Riwayat Reservasi')}
               >
                 <span className="dash-nav-item-left">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  <span>Buat Reservasi Baru</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`dash-nav-item ${pasienTab === 'lokasi' ? 'active' : ''}`}
-                onClick={() => onSelectPasienTab('lokasi')}
-                {...navHoverProps('Lokasi Praktik')}
-              >
-                <span className="dash-nav-item-left">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                  <span>Lokasi Praktik</span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/><polyline points="12 7 12 12 16 14"/></svg>
+                  <span>Riwayat Reservasi</span>
                 </span>
               </button>
             </div>
@@ -427,7 +423,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           {sidebarCollapsed ? (
             <>
               <div
-                {...navHoverProps(`${activeUserName} (${roleDisplayLabel})`)}
+                {...navHoverProps(`${sidebarDisplayName} (${roleDisplayLabel})`)}
                 style={{
                   width: '34px',
                   height: '34px',
@@ -442,7 +438,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                   border: '1px solid var(--border-medium)'
                 }}
               >
-                {activeUserName.charAt(0).toUpperCase()}
+                {sidebarDisplayName.charAt(0).toUpperCase()}
               </div>
               {onGoToHome && (
                 <button
@@ -471,7 +467,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
             <>
               <div style={{ marginBottom: '0.75rem', paddingBottom: '0.75rem', borderBottom: '1px solid #f1f5f9', width: '100%' }}>
                 <div style={{ fontSize: '0.825rem', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {activeUserName}
+                  {sidebarDisplayName}
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
                   {currentRole === 'DOKTER' ? `SIPB: ${KLINIK_INFO.sipb}` : roleDisplayLabel}

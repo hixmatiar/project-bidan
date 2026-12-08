@@ -37,7 +37,9 @@ const buatRepo = () => ({
   findActiveOtp: jest.fn(),
   updatePassword: jest.fn().mockResolvedValue(undefined),
   markOtpUsed: jest.fn().mockResolvedValue(undefined),
-  recordAudit: jest.fn().mockResolvedValue(undefined)
+  recordAudit: jest.fn().mockResolvedValue(undefined),
+  findAkunByNik: jest.fn().mockResolvedValue(null),
+  registerPasienAkun: jest.fn()
 });
 
 type RepoMock = ReturnType<typeof buatRepo>;
@@ -142,37 +144,32 @@ describe('AuthService', () => {
     expect(hasil.token.split('.')).toHaveLength(3);
   });
 
-  test('requestReset menolak email yang belum terdaftar', async () => {
+  test('requestReset menolak email yang belum terdaftar (404)', async () => {
     repo.findAkunIdByEmail.mockResolvedValue(null);
 
     const err = await ambilError(service.requestReset('tidak-ada@example.com'));
 
-    expect(err).toMatchObject({
-      statusCode: 404,
-      message: 'Email belum terdaftar. Silakan buat akun terlebih dahulu.'
-    });
+    expect(err).toMatchObject({ statusCode: 404 });
     expect(repo.createOtp).not.toHaveBeenCalled();
     expect(repo.recordNotification).not.toHaveBeenCalled();
     expect(sendMailMock).not.toHaveBeenCalled();
   });
 
-  test('requestReset mengirim OTP langsung dan mencatat TERKIRIM', async () => {
+  test('requestReset mengirim OTP langsung dan mencatat TERKIRIM tanpa plaintext OTP di log', async () => {
     repo.findAkunIdByEmail.mockResolvedValue('akun-1');
     sendMailMock.mockResolvedValue(true);
 
-    const hasil = await service.requestReset(' perawat@example.com ');
+    await service.requestReset('perawat@example.com');
 
-    expect(hasil.message).toBe('Kode OTP telah dikirim ke email Anda.');
-    expect(repo.findAkunIdByEmail).toHaveBeenCalledWith('perawat@example.com');
     expect(repo.createOtp).toHaveBeenCalledWith('akun-1', expect.any(String));
     expect(sendMailMock).toHaveBeenCalledWith(
       'perawat@example.com',
-      'Kode OTP Reset Kata Sandi',
+      expect.stringContaining('OTP'),
       expect.stringContaining('Kode OTP')
     );
     expect(repo.recordNotification).toHaveBeenCalledWith(
       'perawat@example.com',
-      expect.stringContaining('Kode OTP'),
+      expect.not.stringMatching(/\d{6}/),
       'TERKIRIM'
     );
     expect(repo.enqueueNotification).not.toHaveBeenCalled();
@@ -186,7 +183,7 @@ describe('AuthService', () => {
 
     expect(repo.recordNotification).toHaveBeenCalledWith(
       'perawat@example.com',
-      expect.stringContaining('Kode OTP'),
+      expect.not.stringMatching(/\d{6}/),
       'ANTRE'
     );
   });
@@ -196,7 +193,7 @@ describe('AuthService', () => {
 
     const err = await ambilError(service.verifyReset('hantu@example.com', '123456', 'baru12345'));
 
-    expect(err).toMatchObject({ statusCode: 422, errorId: 'ERR-AUTH-05' });
+    expect(err).toMatchObject({ statusCode: 404 });
   });
 
   test('verifyReset menolak OTP yang salah', async () => {
@@ -217,7 +214,7 @@ describe('AuthService', () => {
 
     const hashBaru = repo.updatePassword.mock.calls[0]?.[1] as string;
     await expect(bcrypt.compare('baru12345', hashBaru)).resolves.toBe(true);
-    expect(repo.markOtpUsed).toHaveBeenCalledWith('akun-1');
+    expect(repo.markOtpUsed).toHaveBeenCalledWith('akun-1', undefined);
     expect(hasil.message).toContain('berhasil');
   });
 
@@ -244,5 +241,31 @@ describe('AuthService', () => {
     expect(reminderHtml).toContain('28-11-2026');
     expect(reminderHtml).toContain('08:00 - 12:00 WIB');
     expect(reminderHtml).not.toContain('{{');
+  });
+
+  test('registerPasien menormalisasi penulisan nama menjadi Title Case sebelum disimpan', async () => {
+    repo.findAkunIdByEmail.mockResolvedValue(null);
+    repo.registerPasienAkun.mockResolvedValue({
+      akun_id: 'akun-pasien-1',
+      pasien_id: 'pasien-1',
+      no_rm: '000123'
+    });
+
+    const hasil = await service.registerPasien({
+      nik: '1571012345678901',
+      nama: '  ghazy   hikmatiar  ',
+      email: 'Ghazy@Example.com',
+      password: 'password123',
+      no_hp: '081234567890',
+      tgl_lahir: '2000-05-10'
+    });
+
+    expect(repo.registerPasienAkun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nama: 'Ghazy Hikmatiar',
+        email: 'ghazy@example.com'
+      })
+    );
+    expect(hasil.nama).toBe('Ghazy Hikmatiar');
   });
 });

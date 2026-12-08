@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../../api/client';
 import { MasterLayananRow, NotifyFn } from '../helpers';
 import { RekapPendapatanView } from '../RekapPendapatanView';
+import { Pagination } from '../../common/Pagination';
 
 interface KeuanganViewProps {
   notify: NotifyFn;
@@ -12,6 +13,8 @@ interface KeuanganViewProps {
 export const KeuanganView: React.FC<KeuanganViewProps> = ({ notify, onNavigateKasir, masterLayananList }) => {
   const [tagihanList, setTagihanList] = useState<any[]>([]);
   const [rekapMetode, setRekapMetode] = useState<any[]>([]);
+  const [metodePage, setMetodePage] = useState<number>(1);
+  const [layananPage, setLayananPage] = useState<number>(1);
 
   const loadData = () => {
     apiClient
@@ -128,7 +131,7 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({ notify, onNavigateKa
                 </td>
               </tr>
             ) : (
-              rekapMetode.map((item, idx) => (
+              rekapMetode.slice((metodePage - 1) * 10, metodePage * 10).map((item, idx) => (
                 <tr key={idx}>
                   <td style={{ fontWeight: 600 }}>
                     {item.tanggal ? new Date(item.tanggal).toLocaleDateString('id-ID') : '-'}
@@ -152,6 +155,11 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({ notify, onNavigateKa
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={metodePage}
+        totalPages={Math.max(1, Math.ceil(rekapMetode.length / 10))}
+        onPageChange={setMetodePage}
+      />
     </div>
 
     {/* Tabel 2: Daftar Layanan Medis & Realisasi Tagihan Riil */}
@@ -184,7 +192,7 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({ notify, onNavigateKa
                 </td>
               </tr>
             ) : (
-              masterLayananList.map((lay, idx) => (
+              masterLayananList.slice((layananPage - 1) * 10, layananPage * 10).map((lay, idx) => (
                 <tr key={lay.layanan_id || idx}>
                   <td style={{ fontFamily: 'monospace', color: '#64748b' }}>{lay.kode}</td>
                   <td style={{ fontWeight: 600 }}>{lay.nama}</td>
@@ -202,6 +210,11 @@ export const KeuanganView: React.FC<KeuanganViewProps> = ({ notify, onNavigateKa
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={layananPage}
+        totalPages={Math.max(1, Math.ceil(masterLayananList.length / 10))}
+        onPageChange={setLayananPage}
+      />
     </div>
     </div>
   );

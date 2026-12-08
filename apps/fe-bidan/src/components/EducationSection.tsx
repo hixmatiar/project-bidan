@@ -1,36 +1,53 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../api/client';
+import { apiClient, resolveMediaUrl } from '../api/client';
 import type { KontenPublik, EdukasiItem } from '../api/types';
+import { ContentMedia } from './GallerySection';
 
-export const EducationSection: React.FC = () => {
+interface EducationSectionProps {
+  onOpenDetail?: (id: string) => void;
+}
+
+export const EducationSection: React.FC<EducationSectionProps> = ({ onOpenDetail }) => {
   const [items, setItems] = useState<EdukasiItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    // Ambil data konten edukasi & pengumuman langsung dari database backend
-    apiClient.post<{ success: boolean; data: KontenPublik[] }>('/public/konten/list', { limit: 10 })
+    let active = true;
+    setLoading(true);
+    setError(false);
+
+    apiClient.post<{ success: boolean; data: KontenPublik[] }>('/public/konten/list', { tipe: 'EDUKASI', limit: 10 })
       .then((res) => {
-        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
-          const mapped: EdukasiItem[] = res.data.data.map((k: KontenPublik, idx: number) => ({
-            id: k.konten_id || `KNT-${idx}`,
+        if (!active) return;
+        const data = Array.isArray(res.data?.data) ? res.data.data : [];
+        const mapped: EdukasiItem[] = data
+          .filter((k) => k.tipe === 'EDUKASI')
+          .map((k: KontenPublik) => ({
+            id: k.konten_id || k.judul,
             judul: k.judul,
-            ringkasan: k.isi,
-            kategori: k.tipe || 'Edukasi Medis',
+            ringkasan: k.isi.length > 180 ? `${k.isi.slice(0, 180).trimEnd()}…` : k.isi,
+            kategori: 'Edukasi Medis',
             bacaan_menit: 4,
-            tanggal: k.updated_at ? new Date(k.updated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Terbaru'
+            tanggal: k.updated_at ? new Date(k.updated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Terbaru',
+            media_url: resolveMediaUrl(k.media_url)
           }));
-          setItems(mapped);
-        } else {
-          setItems([]);
-        }
+        setItems(mapped);
       })
       .catch(() => {
+        if (!active) return;
+        setError(true);
         setItems([]);
       })
       .finally(() => {
-        setLoading(false);
+        if (active) setLoading(false);
       });
-  }, []);
+
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   return (
     <section style={{ padding: '5rem 0', background: '#ffffff', borderTop: '1px solid var(--border-light)' }}>
@@ -53,6 +70,17 @@ export const EducationSection: React.FC = () => {
           <div style={{ textAlign: 'center', padding: '3rem 0', color: 'var(--color-slate-500)' }}>
             Memuat artikel edukasi...
           </div>
+        ) : error ? (
+          <div style={{ textAlign: 'center', padding: '3rem 1rem', background: '#faf8fc', borderRadius: '16px', border: '1px dashed var(--border-medium)', color: 'var(--color-slate-500)' }}>
+            <p style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--color-slate-700)', marginBottom: '0.5rem' }}>Gagal memuat artikel edukasi</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((key) => key + 1)}
+              style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--color-primary)', background: 'var(--color-primary-tint)', border: 'none', borderRadius: '9999px', padding: '0.5rem 1rem', cursor: 'pointer' }}
+            >
+              Coba lagi
+            </button>
+          </div>
         ) : items.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', background: '#faf8fc', borderRadius: '16px', border: '1px dashed var(--border-medium)', color: 'var(--color-slate-500)' }}>
             <p style={{ fontWeight: 600, fontSize: '1rem', color: 'var(--color-slate-700)', marginBottom: '0.25rem' }}>Belum ada materi edukasi</p>
@@ -61,8 +89,22 @@ export const EducationSection: React.FC = () => {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.75rem' }}>
             {items.map((edu) => (
-              <article key={edu.id} className="card-hover" style={{ padding: '1.85rem', background: '#faf8fc', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <article
+                key={edu.id}
+                className="card-hover"
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail?.(edu.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenDetail?.(edu.id);
+                  }
+                }}
+                style={{ padding: '1.25rem', background: '#faf8fc', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', cursor: 'pointer' }}
+              >
                 <div>
+                  <ContentMedia src={edu.media_url} alt={edu.judul} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                     <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-primary)', background: 'var(--color-primary-tint)', padding: '0.2rem 0.6rem', borderRadius: '9999px' }}>
                       {edu.kategori}

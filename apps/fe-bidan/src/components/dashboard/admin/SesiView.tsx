@@ -4,20 +4,75 @@ import { pesanErrorApi } from '../../../api/errors';
 import { formatSesiJam, formatSesiTanggal, NotifyFn } from '../helpers';
 import { EditSesiModal } from './EditSesiModal';
 import { HapusSesiModal } from './HapusSesiModal';
+import { Pagination } from '../../common/Pagination';
 
 interface SesiViewProps {
   notify: NotifyFn;
 }
 
+const toLocalDateStr = (d: Date = new Date()): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+interface SesiErrors {
+  tanggal: string;
+  jamMulai: string;
+  jamSelesai: string;
+}
+
+const sesiErrorsKosong = (): SesiErrors => ({ tanggal: '', jamMulai: '', jamSelesai: '' });
+
+const tinggiKontrol: React.CSSProperties = { height: '2.6rem' };
+
+const gayaError: React.CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  top: '100%',
+  marginTop: '0.25rem',
+  color: '#dc2626',
+  fontSize: '0.72rem',
+  lineHeight: 1.2,
+  whiteSpace: 'nowrap'
+};
+
+const jamKeMenit = (jam: string): number => {
+  const [h, m] = jam.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
+const validasiSesi = (tanggal: string, jamMulai: string, jamSelesai: string): SesiErrors => {
+  const errors = sesiErrorsKosong();
+  const hariIni = toLocalDateStr();
+
+  if (!tanggal || tanggal < hariIni) {
+    errors.tanggal = 'Data tanggal sesi tidak valid';
+    return errors;
+  }
+
+  if (tanggal === hariIni) {
+    const sekarang = new Date();
+    const menitSekarang = sekarang.getHours() * 60 + sekarang.getMinutes();
+    if (!jamMulai || jamKeMenit(jamMulai) < menitSekarang) {
+      errors.jamMulai = 'Jam mulai sesi tidak valid';
+    }
+    if (!jamSelesai || jamKeMenit(jamSelesai) < menitSekarang) {
+      errors.jamSelesai = 'Jam selesai sesi tidak valid';
+    }
+  }
+
+  return errors;
+};
+
 export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
   const [sesiList, setSesiList] = useState<any[]>([]);
+  const [sesiPage, setSesiPage] = useState<number>(1);
   const [newSesiForm, setNewSesiForm] = useState({
-    tanggal: new Date().toISOString().split('T')[0] || '',
+    tanggal: toLocalDateStr(),
     jam_mulai: '08:00',
     jam_selesai: '12:00',
     kuota_maks: 15,
     durasi_per_pasien: 20
   });
+  const [sesiErrors, setSesiErrors] = useState<SesiErrors>(sesiErrorsKosong());
   const [isSavingSesi, setIsSavingSesi] = useState(false);
   const [editSesi, setEditSesi] = useState<any | null>(null);
   const [sesiToDelete, setSesiToDelete] = useState<any | null>(null);
@@ -36,6 +91,12 @@ export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
 
   const handleCreateSesi = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errors = validasiSesi(newSesiForm.tanggal, newSesiForm.jam_mulai, newSesiForm.jam_selesai);
+    if (errors.tanggal || errors.jamMulai || errors.jamSelesai) {
+      setSesiErrors(errors);
+      return;
+    }
+    setSesiErrors(sesiErrorsKosong());
     setIsSavingSesi(true);
     try {
       let stafId = sesiList[0]?.staf_id;
@@ -115,43 +176,65 @@ export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         <div className="dash-card">
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.25rem' }}>
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', marginBottom: '1.25rem' }}>
             Tambah Jadwal Sesi Praktik
           </h3>
-          <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '1rem' }}>
-            Atur tanggal, jam operasional, dan kuota kunjungan pasien
-          </p>
 
           <form onSubmit={handleCreateSesi} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.85rem', alignItems: 'flex-end' }}>
-            <div>
+            <div style={{ position: 'relative' }}>
               <label className="dash-label">Tanggal</label>
               <input
                 type="date"
                 required
+                min={toLocalDateStr()}
+                aria-invalid={Boolean(sesiErrors.tanggal)}
                 className="dash-input"
+                style={{ ...tinggiKontrol, ...(sesiErrors.tanggal ? { borderColor: '#dc2626' } : {}) }}
                 value={newSesiForm.tanggal}
-                onChange={(e) => setNewSesiForm({ ...newSesiForm, tanggal: e.target.value })}
+                onChange={(e) => {
+                  setNewSesiForm({ ...newSesiForm, tanggal: e.target.value });
+                  setSesiErrors({ ...sesiErrors, tanggal: '' });
+                }}
               />
+              <p aria-live="polite" style={gayaError}>
+                {sesiErrors.tanggal}
+              </p>
             </div>
-            <div>
+            <div style={{ position: 'relative' }}>
               <label className="dash-label">Jam Mulai</label>
               <input
                 type="time"
                 required
+                aria-invalid={Boolean(sesiErrors.jamMulai)}
                 className="dash-input"
+                style={{ ...tinggiKontrol, ...(sesiErrors.jamMulai ? { borderColor: '#dc2626' } : {}) }}
                 value={newSesiForm.jam_mulai}
-                onChange={(e) => setNewSesiForm({ ...newSesiForm, jam_mulai: e.target.value })}
+                onChange={(e) => {
+                  setNewSesiForm({ ...newSesiForm, jam_mulai: e.target.value });
+                  setSesiErrors({ ...sesiErrors, jamMulai: '' });
+                }}
               />
+              <p aria-live="polite" style={gayaError}>
+                {sesiErrors.jamMulai}
+              </p>
             </div>
-            <div>
+            <div style={{ position: 'relative' }}>
               <label className="dash-label">Jam Selesai</label>
               <input
                 type="time"
                 required
+                aria-invalid={Boolean(sesiErrors.jamSelesai)}
                 className="dash-input"
+                style={{ ...tinggiKontrol, ...(sesiErrors.jamSelesai ? { borderColor: '#dc2626' } : {}) }}
                 value={newSesiForm.jam_selesai}
-                onChange={(e) => setNewSesiForm({ ...newSesiForm, jam_selesai: e.target.value })}
+                onChange={(e) => {
+                  setNewSesiForm({ ...newSesiForm, jam_selesai: e.target.value });
+                  setSesiErrors({ ...sesiErrors, jamSelesai: '' });
+                }}
               />
+              <p aria-live="polite" style={gayaError}>
+                {sesiErrors.jamSelesai}
+              </p>
             </div>
             <div>
               <label className="dash-label">Kuota Pasien</label>
@@ -161,6 +244,7 @@ export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
                 max="100"
                 required
                 className="dash-input"
+                style={tinggiKontrol}
                 value={newSesiForm.kuota_maks}
                 onChange={(e) => setNewSesiForm({ ...newSesiForm, kuota_maks: Number(e.target.value) || 1 })}
               />
@@ -173,12 +257,18 @@ export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
                 max="60"
                 required
                 className="dash-input"
+                style={tinggiKontrol}
                 value={newSesiForm.durasi_per_pasien}
                 onChange={(e) => setNewSesiForm({ ...newSesiForm, durasi_per_pasien: Number(e.target.value) || 20 })}
               />
             </div>
             <div>
-              <button type="submit" disabled={isSavingSesi} className="btn btn-primary" style={{ width: '100%', padding: '0.62rem' }}>
+              <button
+                type="submit"
+                disabled={isSavingSesi}
+                className="btn btn-primary"
+                style={{ width: '100%', padding: '0.62rem', ...tinggiKontrol }}
+              >
                 {isSavingSesi ? 'Menyimpan...' : 'Tambah Sesi'}
               </button>
             </div>
@@ -214,7 +304,7 @@ export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
                     </td>
                   </tr>
                 ) : (
-                  sesiList.map((sesi, idx) => {
+                  sesiList.slice((sesiPage - 1) * 10, sesiPage * 10).map((sesi, idx) => {
                     const kuotaMaks = Number(sesi.kuota_maks) || 15;
                     const kuotaTerisi = Number(sesi.kuota_terisi) || 0;
                     const sisa = Math.max(0, kuotaMaks - kuotaTerisi);
@@ -291,6 +381,11 @@ export const SesiView: React.FC<SesiViewProps> = ({ notify }) => {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={sesiPage}
+            totalPages={Math.max(1, Math.ceil(sesiList.length / 10))}
+            onPageChange={setSesiPage}
+          />
         </div>
       </div>
 

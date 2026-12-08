@@ -8,6 +8,8 @@ import { RekapPendapatanView } from '../components/dashboard/RekapPendapatanView
 import { SuperadminAuditView } from '../components/dashboard/SuperadminAuditView';
 import { DataPasienView } from '../components/dashboard/admin/DataPasienView';
 import { RiwayatHargaView } from '../components/dashboard/admin/RiwayatHargaView';
+import { KelolaLayananView } from '../components/dashboard/admin/KelolaLayananView';
+import { KelolaKontenView } from '../components/dashboard/admin/KelolaKontenView';
 import { EmailNotifikasiView } from '../components/dashboard/admin/EmailNotifikasiView';
 import { AntreanView } from '../components/dashboard/admin/AntreanView';
 import { SesiView } from '../components/dashboard/admin/SesiView';
@@ -18,6 +20,7 @@ import { KeuanganView } from '../components/dashboard/admin/KeuanganView';
 import { BillingManualModal } from '../components/dashboard/admin/BillingManualModal';
 import { PatientTicketView } from '../components/dashboard/PatientTicketView';
 import { PatientLocationView } from '../components/dashboard/PatientLocationView';
+import { PatientReservationHistoryView } from '../components/dashboard/PatientReservationHistoryView';
 import { RmeRiwayatView } from '../components/dashboard/bidan/RmeRiwayatView';
 import { RmeInputView } from '../components/dashboard/bidan/RmeInputView';
 import { mapReservasiRows } from '../components/dashboard/helpers';
@@ -37,13 +40,16 @@ type AdminTab =
   | 'pendaftaran'
   | 'pasien'
   | 'sesi'
+  | 'layanan'
   | 'kasir'
   | 'keuangan'
+  | 'laporan'
   | 'stok'
   | 'riwayat_harga'
+  | 'konten'
   | 'email';
 
-type BidanTab = 'beranda' | 'laporan' | 'rekap' | 'input' | 'riwayat';
+type BidanTab = 'beranda' | 'rekap' | 'input' | 'riwayat';
 
 interface MasterLayananRow {
   layanan_id: string;
@@ -79,11 +85,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
   // Navigation sub-tabs (Halaman utama setelah login = Dashboard Internal 'beranda' untuk Admin & Bidan)
   const [adminTab, setAdminTab] = useState<AdminTab>('beranda');
   const [rmeTab, setRmeTab] = useState<BidanTab>('beranda');
-  const [pasienTab, setPasienTab] = useState<'tiket' | 'lokasi'>('tiket');
+  const [pasienTab, setPasienTab] = useState<'tiket' | 'riwayat' | 'lokasi'>('tiket');
 
   // Master Data & Harga
   const [masterLayananList, setMasterLayananList] = useState<MasterLayananRow[]>([]);
-  const [masterObatList, setMasterObatList] = useState<Array<{ obat_id: string; nama_generik: string; harga_jual: number; satuan?: string }>>([]);
+  const [masterObatList, setMasterObatList] = useState<Array<{ obat_id: string; nama_generik: string; harga_jual: number; satuan?: string; kategori?: string; golongan?: string; stok_saat_ini?: number }>>([]);
 
   // Antrean, Pasien, & Sesi
   const [queueList, setQueueList] = useState<any[]>([]);
@@ -107,11 +113,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
   const [showCreateBillingModal, setShowCreateBillingModal] = useState<boolean>(false);
   const [billingPatientId, setBillingPatientId] = useState<string>('');
   const [billingPatientNama, setBillingPatientNama] = useState<string>('');
+  const [focusTagihanId, setFocusTagihanId] = useState<string | null>(null);
 
   // Notifikasi Email State
 
   // Handoff tunggal ke workspace RME (admin -> RME, riwayat -> koreksi)
   const [rmeHandoff, setRmeHandoff] = useState<RmeHandoff | null>(null);
+  const [rmeRefreshToken, setRmeRefreshToken] = useState<number>(0);
 
   // Pasien Portal State
   const [showPatientReservationModal, setShowPatientReservationModal] = useState<boolean>(false);
@@ -120,10 +128,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
 
   const refreshReservasi = () => {
     apiClient
-      .post('/reservasi/list', {})
+      .post('/reservasi/list', { limit: 200 })
       .then((res) => {
-        if (res.data?.data && Array.isArray(res.data.data)) {
-          setQueueList(mapReservasiRows(res.data.data));
+        const data = res.data?.data;
+        if (Array.isArray(data)) {
+          setQueueList(mapReservasiRows(data));
         }
       })
       .catch(() => {});
@@ -143,7 +152,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
                 obat_id: String(o.obat_id || ''),
                 nama_generik: nd && nd.toLowerCase() !== ng.toLowerCase() ? `${nd} (${ng})` : ng,
                 harga_jual: Number(o.harga_jual || o.harga || 0),
-                satuan: String(o.satuan || 'pcs')
+                satuan: String(o.satuan || 'pcs'),
+                kategori: String(o.kategori || 'OBAT'),
+                golongan: String(o.golongan || ''),
+                stok_saat_ini: Number(o.stok_saat_ini ?? o.stok_total ?? 0)
               };
             })
           );
@@ -166,7 +178,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
       .catch(() => {});
   };
 
-  const isKasirRole = authenticatedRole === 'ADMIN_LOKAL' || authenticatedRole === 'SUPERADMIN';
   const isStaffInternalRole = authenticatedRole !== 'PASIEN';
 
   useEffect(() => {
@@ -195,15 +206,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
       })
       .catch(() => {});
 
-    if (isStaffInternalRole) {
-    }
-
-    if (isKasirRole) {
-    }
+    // Semua role (termasuk PASIEN) butuh data reservasi untuk tiket antrean.
+    refreshReservasi();
 
     if (isStaffInternalRole) {
-      refreshReservasi();
-
       apiClient
         .post('/pasien/identitas/list', { limit: 200 })
         .then((res) => {
@@ -225,25 +231,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
 
   }, []);
 
-  // Handoff tunggal admin -> workspace RME
-  const openRme = (patient: any) => {
-    setRmeHandoff({ patient });
-    setCurrentRole('DOKTER');
-    setRmeTab('input');
-    setSidebarOpen(false);
-    try {
-      const params = new URLSearchParams();
-      params.set('view', 'rme');
-      if (patient?.pasien_id) params.set('pasien_id', patient.pasien_id);
-      if (patient?.no_rm) params.set('no_rm', patient.no_rm);
-      window.history.pushState({}, '', `/app/dashboard?${params.toString()}`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      // ignore history error
-    }
-    notify(`Membuka pemeriksaan RME: ${patient?.nama || 'Pasien'}.`, 'info');
-  };
-
   // Handoff riwayat RME -> form koreksi
   const startKoreksi = (item: RmeSavedRow) => {
     setRmeHandoff({
@@ -258,11 +245,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
     setRmeTab('input');
   };
 
-  // Deep-link ?view=rme&pasien_id=... / no_rm
+  // Deep-link ?view=rme&pasien_id=... / no_rm (khusus Bidan / Superadmin, bukan Admin / Pasien)
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('view') !== 'rme' || authenticatedRole === 'PASIEN') return;
+      if (
+        urlParams.get('view') !== 'rme' ||
+        authenticatedRole === 'PASIEN' ||
+        authenticatedRole === 'ADMIN_LOKAL'
+      ) {
+        return;
+      }
       const qPid = urlParams.get('pasien_id');
       const qRm = urlParams.get('no_rm');
       const fromUrl = registeredPatients.find(
@@ -304,24 +297,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
     if (currentRole === 'DOKTER') {
       const bidanMap: Record<BidanTab, string> = {
         beranda: 'Dashboard Internal',
-        laporan: 'Laporan Operasional & Efek Harga',
         rekap: 'Rekap Pendapatan (Baca Saja)',
         input: 'Pemeriksaan RME (SOAP)',
         riwayat: 'Riwayat RME Pasien'
       };
       return bidanMap[rmeTab];
     }
-    if (currentRole === 'PASIEN') return pasienTab === 'tiket' ? 'Antrean & Reservasi Saya' : 'Lokasi & Kontak Klinik';
+    if (currentRole === 'PASIEN') {
+      const pasienMap: Record<'tiket' | 'riwayat' | 'lokasi', string> = {
+        tiket: 'Antrean & Reservasi Saya',
+        riwayat: 'Riwayat Reservasi',
+        lokasi: 'Lokasi & Kontak Klinik'
+      };
+      return pasienMap[pasienTab];
+    }
     const map: Record<AdminTab, string> = {
       beranda: 'Dashboard Internal',
       antrean: 'Antrean Hari Ini',
       pendaftaran: 'Pendaftaran Loket (Walk-In)',
       pasien: 'Data Pasien Terdaftar',
       sesi: 'Jadwal Sesi & Kuota',
+      layanan: 'Kelola Layanan Medis',
       kasir: 'Kasir & Status Tagihan',
       keuangan: 'Rekap Pendapatan & Keuangan',
+      laporan: 'Laporan Operasional & Efek Harga',
       stok: 'Inventaris Obat & Alkes',
-      riwayat_harga: 'Riwayat Harga Obat',
+      riwayat_harga: 'Riwayat Harga Obat & Layanan',
+      konten: 'Kelola Konten Halaman Publik',
       email: 'Notifikasi Email Pasien'
     };
     return map[adminTab];
@@ -384,7 +386,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
         onSelectAdminTab={selectAdminMenu}
         onSelectBidanTab={(tab) => { setRmeTab(tab); setSidebarOpen(false); }}
         onSelectPasienTab={(tab) => { setPasienTab(tab); setSidebarOpen(false); }}
-        onOpenPatientReservation={() => { setSidebarOpen(false); setShowPatientReservationModal(true); }}
         onGoToHome={onGoToHome}
         onLogout={() => { session.bersihkan(); onLogout(); }}
       />
@@ -414,7 +415,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
                 {adminTab === 'beranda' && (
                   <DashboardInternalPanel
                     isAdmin={true}
-                    onNavigateKasir={() => selectAdminMenu('kasir')}
+                    onNavigateKasir={(tagihanId) => {
+                      setFocusTagihanId(tagihanId || null);
+                      selectAdminMenu('kasir');
+                    }}
                     onNavigateStok={() => selectAdminMenu('stok')}
                   />
                 )}
@@ -431,7 +435,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
 
                 {/* 3. DATA PASIEN TERDAFTAR */}
                 {adminTab === 'pasien' && (
-                  <DataPasienView notify={notify} onOpenRme={openRme} />
+                  <DataPasienView notify={notify} />
                 )}
 
                 {/* 4. JADWAL SESI & KUOTA */}
@@ -441,7 +445,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
 
                 {/* 5. KASIR & TAGIHAN OTOMATIS — SLIM STRIP + LEDGER TABLE + SLIDE-OVER DRAWER */}
                 {adminTab === 'kasir' && (
-                  <KasirView notify={notify} onOpenCreateBilling={handleOpenCreateBilling} masterLayananList={masterLayananList} masterObatList={masterObatList} />
+                  <KasirView
+                    notify={notify}
+                    onOpenCreateBilling={handleOpenCreateBilling}
+                    masterLayananList={masterLayananList}
+                    masterObatList={masterObatList}
+                    initialTagihanId={focusTagihanId}
+                    onClearInitialTagihan={() => setFocusTagihanId(null)}
+                  />
                 )}
 
                 {/* 6. REKAPITULASI KEUANGAN (MURNI DATA DB TANPA KOLOM TERSINKRONISASI DB & TANPA HARGA/MARGIN FIKTIF) */}
@@ -458,14 +469,29 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
                   <StokView notify={notify} />
                 )}
 
-                {/* 8. RIWAYAT HARGA OBAT */}
+                {/* 8. RIWAYAT HARGA OBAT & LAYANAN */}
                 {adminTab === 'riwayat_harga' && (
                   <RiwayatHargaView notify={notify} />
                 )}
 
+                {/* 8b. KELOLA MASTER LAYANAN MEDIS */}
+                {adminTab === 'layanan' && (
+                  <KelolaLayananView notify={notify} onLayananChanged={refreshHargaDanLayanan} />
+                )}
+
+                {/* 8c. LAPORAN OPERASIONAL & EFEK HARGA (KHUSUS ADMIN) */}
+                {adminTab === 'laporan' && (
+                  <LaporanOperasionalView />
+                )}
+
+                {/* 8d. KELOLA KONTEN HALAMAN PUBLIK */}
+                {adminTab === 'konten' && (
+                  <KelolaKontenView notify={notify} />
+                )}
+
                 {/* 9. NOTIFIKASI EMAIL PASIEN */}
                 {adminTab === 'email' && (
-                  <EmailNotifikasiView notify={notify} />
+                  <EmailNotifikasiView />
                 )}
               </div>
             </ErrorBoundary>
@@ -504,10 +530,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
                 <DashboardInternalPanel isAdmin={false} />
               )}
 
-              {rmeTab === 'laporan' && (
-                <LaporanOperasionalView />
-              )}
-
               {rmeTab === 'rekap' && (
                 <RekapPendapatanView readOnly={true} />
               )}
@@ -521,12 +543,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
                   masterObatList={masterObatList}
                   handoff={rmeHandoff}
                   onHandoffConsumed={() => setRmeHandoff(null)}
+                  onSaved={() => {
+                    setRmeRefreshToken((token) => token + 1);
+                    refreshReservasi();
+                  }}
                 />
               )}
 
               {rmeTab === 'riwayat' && (
                 <RmeRiwayatView
                   onStartKoreksi={startKoreksi}
+                  refreshToken={rmeRefreshToken}
                 />
               )}
             </div>
@@ -543,6 +570,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onLogout, onGoToHo
                   onOpenReservation={() => setShowPatientReservationModal(true)}
                 />
               )}
+
+              {pasienTab === 'riwayat' && <PatientReservationHistoryView />}
 
               {(pasienTab === 'lokasi' || pasienTab === 'tiket') && <PatientLocationView />}
 

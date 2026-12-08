@@ -10,6 +10,21 @@ interface TambahAlkesModalProps {
   notify: NotifyFn;
 }
 
+const BENTUK_SEDIAAN = [
+  'TABLET',
+  'KAPSUL',
+  'SERBUK',
+  'SIRUP',
+  'OBAT TETES',
+  'OBAT KUMUR',
+  'LARUTAN',
+  'SALEP',
+  'KRIM',
+  'PERALATAN'
+];
+
+const SATUAN_ITEM = ['TABLET', 'KAPSUL', 'BUNGKUS', 'BOTOL', 'PCS', 'POT', 'BOX', 'PACK', 'ROL'];
+
 export const TambahAlkesModal: React.FC<TambahAlkesModalProps> = ({ open, onClose, onSaved, notify }) => {
   const [alkesSaving, setAlkesSaving] = useState<boolean>(false);
   const [newAlkesItem, setNewAlkesItem] = useState({
@@ -30,12 +45,9 @@ export const TambahAlkesModal: React.FC<TambahAlkesModalProps> = ({ open, onClos
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
       <div className="dash-card" style={{ maxWidth: '540px', width: '100%', maxHeight: '92vh', overflowY: 'auto' }}>
-        <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.25rem' }}>
+        <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', marginBottom: '1rem' }}>
           Tambah Obat / Alkes Baru
         </h3>
-        <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '1.15rem' }}>
-          Tambahkan item medis baru beserta stok awal ke dalam database inventaris klinik.
-        </p>
 
         <form
           onSubmit={async (e) => {
@@ -135,8 +147,8 @@ export const TambahAlkesModal: React.FC<TambahAlkesModalProps> = ({ open, onClos
                   setNewAlkesItem({
                     ...newAlkesItem,
                     kategori_pilihan: val,
-                    bentuk: isAlk ? 'PCS' : val === 'VAKSIN' ? 'VIAL' : 'TABLET',
-                    satuan: isAlk ? 'PCS' : val === 'VAKSIN' ? 'VIAL' : 'TABLET'
+                    bentuk: isAlk ? 'PERALATAN' : val === 'VAKSIN' ? 'LARUTAN' : 'TABLET',
+                    satuan: isAlk ? 'PCS' : val === 'VAKSIN' ? 'BOTOL' : 'TABLET'
                   });
                 }}
               >
@@ -190,25 +202,33 @@ export const TambahAlkesModal: React.FC<TambahAlkesModalProps> = ({ open, onClos
             </div>
             <div>
               <label className="dash-label">Bentuk Sediaan *</label>
-              <input
-                type="text"
+              <select
+                className="dash-select"
                 required
-                maxLength={20}
-                className="dash-input"
                 value={newAlkesItem.bentuk}
                 onChange={(e) => setNewAlkesItem({ ...newAlkesItem, bentuk: e.target.value })}
-              />
+              >
+                {BENTUK_SEDIAAN.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="dash-label">Satuan *</label>
-              <input
-                type="text"
+              <select
+                className="dash-select"
                 required
-                maxLength={20}
-                className="dash-input"
                 value={newAlkesItem.satuan}
                 onChange={(e) => setNewAlkesItem({ ...newAlkesItem, satuan: e.target.value })}
-              />
+              >
+                {SATUAN_ITEM.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
