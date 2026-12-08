@@ -3,8 +3,8 @@ import ApiError from '../errors/ApiError';
 import type { ApiFailure } from '../types';
 import { ErrorCode } from '../errors/codes';
 
-export const notFoundHandler: RequestHandler = (req, res, next) => {
-  next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
+export const notFoundHandler: RequestHandler = (req, _res, next) => {
+  next(ApiError.notFound(`Halaman tidak ditemukan: ${req.method} ${req.originalUrl}`));
 };
 
 interface ErrorLike {
@@ -27,7 +27,7 @@ const isDatabaseError = (err: ErrorLike): boolean =>
 
 export const errorHandler: ErrorRequestHandler = (err: unknown, req: Request, res: Response, _next: NextFunction) => {
   let statusCode = 500;
-  let message = 'Internal Server Error';
+  let message = 'Terjadi kesalahan pada server';
   let details: unknown = null;
   let errorId: ErrorCode | null = null;
 
@@ -52,8 +52,8 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req: Request, re
     }
   }
 
-  if (statusCode >= 500 && process.env.NODE_ENV === 'production') {
-    message = 'Internal Server Error';
+  if (statusCode >= 500 && process.env.NODE_ENV === 'production' && !errorId) {
+    message = 'Terjadi kesalahan pada server';
     details = null;
   }
 

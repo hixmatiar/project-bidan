@@ -11,11 +11,12 @@ import keuanganRouter from './keuangan.routes';
 import ranapRouter from './ranap.routes';
 import penunjangRouter from './penunjang.routes';
 import laporanRouter from './laporan.routes';
+import dashboardRouter from './dashboard.routes';
 import adminRouter from './admin.routes';
 
 const router = Router();
 
-router.get('/', (req, res) => {
+router.get('/', (_req, res) => {
   res.json({
     success: true,
     data: {
@@ -38,6 +39,7 @@ router.use(keuanganRouter);
 router.use(ranapRouter);
 router.use(penunjangRouter);
 router.use(laporanRouter);
+router.use(dashboardRouter);
 router.use(adminRouter);
 
 export default router;

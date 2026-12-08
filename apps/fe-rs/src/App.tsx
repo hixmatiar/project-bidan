@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { session } from './api/client';
 import './styles.css';
 
 export function App() {
@@ -13,13 +14,20 @@ export function App() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const timer = window.setInterval(() => {
+      void session.refresh();
+    }, 30 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated]);
+
   const handleLoginSuccess = () => {
     setIsAuthenticated(true);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('rs_access_token');
-    localStorage.removeItem('rs_user_role');
+  const handleLogout = async () => {
+    await session.logout();
     setIsAuthenticated(false);
   };
 

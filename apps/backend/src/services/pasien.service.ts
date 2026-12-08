@@ -17,12 +17,32 @@ export class PasienService {
   }
 
   async walkIn(body: WalkInBody): Promise<{ pasien_id: string; kunjungan_id: string | null }> {
-    let pasienId = await this.repository.findByNik(body.nik);
+    let pasienId = body.pasien_id ?? (await this.repository.findByNik(body.nik));
+    if (body.tanpa_kunjungan) {
+      if (pasienId) {
+        throw ApiError.conflict('NIK pasien sudah terdaftar di database');
+      }
+      pasienId = await this.repository.createPasien(body);
+      if (!pasienId) {
+        throw ApiError.internal('Gagal membuat data pasien');
+      }
+      return { pasien_id: pasienId, kunjungan_id: null };
+    }
+
     if (!pasienId) {
       pasienId = await this.repository.createPasien(body);
+    } else if (typeof this.repository.syncPasienIdentitas === 'function') {
+      await this.repository.syncPasienIdentitas(pasienId, body);
     }
     if (!pasienId) {
       throw ApiError.internal('Gagal membuat data pasien');
+    }
+
+    if (
+      (body.layanan_id || body.jadwal_id) &&
+      typeof this.repository.cekReservasiAktifUntukWalkIn === 'function'
+    ) {
+      await this.repository.cekReservasiAktifUntukWalkIn(pasienId, body.jadwal_id);
     }
 
     const dpjp = body.dpjp_staf_id ?? (await this.repository.findDokterAktif());
@@ -37,11 +57,31 @@ export class PasienService {
 
     const kunjunganId = await this.repository.createKunjungan({
       pasienId,
-      unitId: body.unit_id,
+      unitId: body.unit_id as string,
       dpjpId: dpjp,
       penjaminId: penjamin,
       jenis: body.jenis_kunjungan
     });
+
+    if (
+      kunjunganId &&
+      (body.layanan_id || body.jadwal_id) &&
+      typeof this.repository.syncWalkInReservasiDanTagihan === 'function'
+    ) {
+      const extra = await this.repository.syncWalkInReservasiDanTagihan({
+        pasienId,
+        kunjunganId,
+        layananId: body.layanan_id,
+        jadwalId: body.jadwal_id
+      });
+      if (extra.nomor_antrean !== undefined) {
+        return {
+          pasien_id: pasienId,
+          kunjungan_id: kunjunganId,
+          nomor_antrean: extra.nomor_antrean
+        } as { pasien_id: string; kunjungan_id: string | null };
+      }
+    }
 
     return { pasien_id: pasienId, kunjungan_id: kunjunganId };
   }
@@ -69,6 +109,11 @@ export class PasienService {
     body: AlergiBody,
     dicatatOleh: string | null
   ): Promise<Record<string, unknown>> {
+    if (!dicatatOleh) {
+      throw ApiError.validation('Validasi gagal', [
+        { path: ['dicatat_oleh'], message: 'Akun ini tidak terhubung ke data staf' }
+      ]);
+    }
     const row = await this.repository.createAlergi(id, body, dicatatOleh);
     if (!row) {
       throw ApiError.internal('Gagal menyimpan alergi');

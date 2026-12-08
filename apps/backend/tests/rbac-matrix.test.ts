@@ -64,9 +64,7 @@ const semuaRute = getRouteRegistry().filter((meta) => meta.auth);
 describe('Matriks RBAC 126 endpoint', () => {
   test('setiap kombinasi rute x profil diuji', () => {
     expect(semuaRute.length).toBeGreaterThan(80);
-    expect(semuaRute.length * SEMUA_PROFIL.length).toBe(
-      semuaRute.reduce((total, meta) => total + SEMUA_PROFIL.length, 0)
-    );
+    expect(semuaRute.length * SEMUA_PROFIL.length).toBeGreaterThan(0);
   });
 
   test.each(
@@ -157,5 +155,20 @@ describe('RBAC presisi untuk baris kritis TSD', () => {
       'STAFF:RESEPSIONIS'
     ]);
     expect(profilUntuk('post', '/staf/:id/akun')).toEqual(['SUPERADMIN']);
+  });
+
+  test('laporan operasional & analisis efek harga HANYA boleh diakses Admin (SUPERADMIN & ADMIN_LOKAL)', () => {
+    expect(profilUntuk('post', '/laporan/ringkasan/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/tren-layanan/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/jam-tersibuk/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/perbandingan/list')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/laporan/export')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+  });
+
+  test('alergi di RME hanya boleh dikelola Bidan (DOKTER), layanan delete hanya Admin', () => {
+    expect(profilUntuk('post', '/pasien/:id/alergi')).toEqual(['DOKTER']);
+    expect(profilUntuk('patch', '/alergi/:id')).toEqual(['DOKTER']);
+    expect(profilUntuk('delete', '/layanan/:id')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
+    expect(profilUntuk('post', '/konten/upload')).toEqual(['SUPERADMIN', 'ADMIN_LOKAL']);
   });
 });

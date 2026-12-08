@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema } from './common';
+import { dateSchema, uuidSchema } from './common';
 
 export const asuhanSchema = z.object({
   imd: z.boolean().default(false),
@@ -11,11 +11,11 @@ export const asuhanSchema = z.object({
 });
 
 export const pemeriksaanSchema = z.object({
-  kunjungan_id: z.string().uuid().optional(),
+  kunjungan_id: uuidSchema.optional(),
   jenis: z.enum(['KN1', 'KN2', 'KN3', 'TUMBUH_KEMBANG']),
   tgl_pemeriksaan: dateSchema,
-  berat_gram: z.number().int().min(200).max(40000).optional(),
-  panjang_cm: z.number().min(20).max(150).optional(),
+  berat_gram: z.number().int().min(200).max(40000),
+  panjang_cm: z.number().min(20).max(150),
   lingkar_kepala_cm: z.number().min(15).max(80).optional(),
   suhu_c: z.number().min(30).max(45).optional(),
   kondisi_tali_pusat: z.enum(['KERING', 'BASAH', 'INFEKSI']).optional(),

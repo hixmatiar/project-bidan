@@ -27,15 +27,15 @@ export class ApiError extends Error {
     return ApiError.fromCode('ERR-VAL-01', details, message);
   }
 
-  static unauthorized(message: string = 'Unauthorized', details: unknown = null, code: ErrorCode = 'ERR-AUTH-01'): ApiError {
+  static unauthorized(message: string = 'Tidak diizinkan', details: unknown = null, code: ErrorCode = 'ERR-AUTH-01'): ApiError {
     return ApiError.fromCode(code, details, message);
   }
 
-  static forbidden(message: string = 'Forbidden', details: unknown = null): ApiError {
+  static forbidden(message: string = 'Akses ditolak', details: unknown = null): ApiError {
     return ApiError.fromCode('ERR-AUTH-03', details, message);
   }
 
-  static notFound(message: string = 'Not Found', details: unknown = null): ApiError {
+  static notFound(message: string = 'Data tidak ditemukan', details: unknown = null): ApiError {
     return new ApiError(404, message, details);
   }
 
@@ -55,7 +55,7 @@ export class ApiError extends Error {
     return ApiError.fromCode('ERR-SYS-01', details, message);
   }
 
-  static internal(message: string = 'Internal Server Error', details: unknown = null): ApiError {
+  static internal(message: string = 'Terjadi kesalahan pada server', details: unknown = null): ApiError {
     return new ApiError(500, message, details);
   }
 }

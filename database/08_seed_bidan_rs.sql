@@ -126,12 +126,12 @@ UPDATE dbo.Rumah_Sakit SET direktur_staf_id = @staf_super WHERE rumah_sakit_id =
 -- ===== Akun demo (password: "password") =====
 IF NOT EXISTS (SELECT 1 FROM dbo.Akun_Pengguna)
 INSERT INTO dbo.Akun_Pengguna (akun_id, staf_id, peran_id, username, password_hash, aktif, percobaan_gagal, sub_peran) VALUES
- (NEWID(), @staf_super,       @peran_super,  'superadmin',   '$2b$10$XAXUweq/JLtVd89O8cqfl.mMMxUqf7vwm.rNob7GyQBne9rC3HFG.', 1, 0, NULL),
- (NEWID(), @staf_admin,       @peran_admin,  'admin',        '$2b$10$XAXUweq/JLtVd89O8cqfl.mMMxUqf7vwm.rNob7GyQBne9rC3HFG.', 1, 0, NULL),
- (NEWID(), @staf_dokter,      @peran_dokter, 'dokter',       '$2b$10$XAXUweq/JLtVd89O8cqfl.mMMxUqf7vwm.rNob7GyQBne9rC3HFG.', 1, 0, NULL),
- (NEWID(), @staf_bidan,       @peran_dokter, 'bidan',        '$2b$10$XAXUweq/JLtVd89O8cqfl.mMMxUqf7vwm.rNob7GyQBne9rC3HFG.', 1, 0, NULL),
- (NEWID(), @staf_perawat,     @peran_staff,  'perawat',      '$2b$10$XAXUweq/JLtVd89O8cqfl.mMMxUqf7vwm.rNob7GyQBne9rC3HFG.', 1, 0, 'PERAWAT'),
- (NEWID(), @staf_resepsionis, @peran_staff,  'resepsionis',  '$2b$10$XAXUweq/JLtVd89O8cqfl.mMMxUqf7vwm.rNob7GyQBne9rC3HFG.', 1, 0, 'RESEPSIONIS');
+ (NEWID(), @staf_super,       @peran_super,  'superadmin',   '$2b$10$mS3UyJqS2cChIr.tdu4tTu1kDYz9PGc6ur9REIJb4qqwNF2XBTluy', 1, 0, NULL),
+ (NEWID(), @staf_admin,       @peran_admin,  'admin',        '$2b$10$mS3UyJqS2cChIr.tdu4tTu1kDYz9PGc6ur9REIJb4qqwNF2XBTluy', 1, 0, NULL),
+ (NEWID(), @staf_dokter,      @peran_dokter, 'dokter',       '$2b$10$mS3UyJqS2cChIr.tdu4tTu1kDYz9PGc6ur9REIJb4qqwNF2XBTluy', 1, 0, NULL),
+ (NEWID(), @staf_bidan,       @peran_dokter, 'bidan',        '$2b$10$mS3UyJqS2cChIr.tdu4tTu1kDYz9PGc6ur9REIJb4qqwNF2XBTluy', 1, 0, NULL),
+ (NEWID(), @staf_perawat,     @peran_staff,  'perawat',      '$2b$10$mS3UyJqS2cChIr.tdu4tTu1kDYz9PGc6ur9REIJb4qqwNF2XBTluy', 1, 0, 'PERAWAT'),
+ (NEWID(), @staf_resepsionis, @peran_staff,  'resepsionis',  '$2b$10$mS3UyJqS2cChIr.tdu4tTu1kDYz9PGc6ur9REIJb4qqwNF2XBTluy', 1, 0, 'RESEPSIONIS');
 
 -- ===== Penjamin =====
 IF NOT EXISTS (SELECT 1 FROM dbo.Penjamin)
@@ -155,7 +155,7 @@ INSERT INTO dbo.Layanan_Medis (layanan_id, unit_id, kode, nama, kategori, satuan
  (NEWID(), @unit_bidan, 'KIA-KBP',   'Pelayanan KB Pil',                 'KEBIDANAN', 'kali', '99.99', 1),
  (NEWID(), @unit_bidan, 'KIA-KBI',   'Pelayanan KB IUD',                 'KEBIDANAN', 'kali', '99.99', 1),
  (NEWID(), @unit_bidan, 'KIA-KBM',   'Pelayanan KB Implan',              'KEBIDANAN', 'kali', '99.99', 1),
- (NEWID(), @unit_umum,  'UMU-KONS',  'Konsultasi Dokter Umum',           'UMUM',      'kali', '99.01', 1),
+ (NEWID(), @unit_umum,  'UMU-KONS',  'Konsultasi Penyakit Umum',         'UMUM',      'kali', '99.01', 1),
  (NEWID(), @unit_lab,   'LAB-DARAH', 'Pemeriksaan Darah Lengkap',        'PENUNJANG', 'kali', '90.09', 1);
 
 INSERT INTO dbo.Harga_Layanan (harga_layanan_id, layanan_id, penjamin_id, diubah_oleh, harga, berlaku_dari, alasan)
@@ -243,12 +243,76 @@ INSERT INTO dbo.Jenis_Diet (diet_id, kode, nama, keterangan) VALUES
  (NEWID(), 'DIET-RENDAH', 'Diet Rendah Garam','Untuk pasien hipertensi');
 
 -- ===== Konten publik =====
-IF NOT EXISTS (SELECT 1 FROM dbo.Konten_Publik)
-INSERT INTO dbo.Konten_Publik (konten_id, tipe, judul, isi, media_url, urutan, terbit) VALUES
- (NEWID(), 'PROFIL', 'Praktik Mandiri Bidan & Klinik Umum',
-  'Melayani pemeriksaan kehamilan, persalinan, KB, imunisasi, tumbuh kembang anak, dan pemeriksaan dokter umum dalam satu pintu.',
-  '', 1, 1),
- (NEWID(), 'KONTAK', 'Hubungi Kami', 'Jl. Kesehatan No. 1, Surakarta - 0271 123456', '', 2, 1);
+IF EXISTS (SELECT 1 FROM dbo.Konten_Publik WHERE tipe = 'PROFIL')
+  UPDATE dbo.Konten_Publik
+     SET judul = N'Praktik Mandiri Bidan & Pelayanan Umum',
+         isi = N'Melayani asuhan kehamilan, persalinan, KB, imunisasi, tumbuh kembang anak, dan konsultasi penyakit umum dalam satu pintu.',
+         media_url = '', urutan = 1, terbit = 1, dihapus = 0, updated_at = SYSDATETIME()
+   WHERE tipe = 'PROFIL';
+ELSE
+  INSERT INTO dbo.Konten_Publik (konten_id, tipe, judul, isi, media_url, urutan, terbit, dihapus) VALUES
+   (NEWID(), 'PROFIL', N'Praktik Mandiri Bidan & Pelayanan Umum',
+    N'Melayani asuhan kehamilan, persalinan, KB, imunisasi, tumbuh kembang anak, dan konsultasi penyakit umum dalam satu pintu.',
+    '', 1, 1, 0);
+
+IF EXISTS (SELECT 1 FROM dbo.Konten_Publik WHERE tipe = 'KONTAK')
+  UPDATE dbo.Konten_Publik
+     SET judul = N'Hubungi Kami',
+         isi = N'Perumahan bougenville lestari Blk. FG - FH No.12, RT.22, Kenali Besar, Simpang rimbo, Kota Jambi, Jambi 36361 | Telepon/WA: 085377998889 | Email: info@bidanriaindrasti.id',
+         media_url = '', urutan = 2, terbit = 1, dihapus = 0, updated_at = SYSDATETIME()
+   WHERE tipe = 'KONTAK';
+ELSE
+  INSERT INTO dbo.Konten_Publik (konten_id, tipe, judul, isi, media_url, urutan, terbit, dihapus) VALUES
+   (NEWID(), 'KONTAK', N'Hubungi Kami',
+    N'Perumahan bougenville lestari Blk. FG - FH No.12, RT.22, Kenali Besar, Simpang rimbo, Kota Jambi, Jambi 36361 | Telepon/WA: 085377998889 | Email: info@bidanriaindrasti.id',
+    '', 2, 1, 0);
+
+IF EXISTS (SELECT 1 FROM dbo.Konten_Publik WHERE tipe = 'EDUKASI' AND judul = N'Pentingnya Pemeriksaan Kehamilan Rutin (ANC)')
+  UPDATE dbo.Konten_Publik
+     SET isi = N'Pemeriksaan kehamilan rutin membantu memantau kesehatan ibu dan janin, mendeteksi risiko lebih awal, serta memastikan persiapan persalinan yang aman. Jadwalkan ANC sesuai anjuran tenaga kesehatan.',
+         media_url = '', urutan = 3, terbit = 1, dihapus = 0, updated_at = SYSDATETIME()
+   WHERE tipe = 'EDUKASI' AND judul = N'Pentingnya Pemeriksaan Kehamilan Rutin (ANC)';
+ELSE
+  INSERT INTO dbo.Konten_Publik (konten_id, tipe, judul, isi, media_url, urutan, terbit, dihapus) VALUES
+   (NEWID(), 'EDUKASI', N'Pentingnya Pemeriksaan Kehamilan Rutin (ANC)',
+    N'Pemeriksaan kehamilan rutin membantu memantau kesehatan ibu dan janin, mendeteksi risiko lebih awal, serta memastikan persiapan persalinan yang aman. Jadwalkan ANC sesuai anjuran tenaga kesehatan.',
+    '', 3, 1, 0);
+
+IF EXISTS (SELECT 1 FROM dbo.Konten_Publik WHERE tipe = 'EDUKASI' AND judul = N'Tanda Bahaya Kehamilan yang Perlu Diwaspadai')
+  UPDATE dbo.Konten_Publik
+     SET isi = N'Segera hubungi fasilitas kesehatan jika terjadi perdarahan, nyeri perut hebat, demam tinggi, gerakan janin berkurang, atau keluar cairan sebelum waktunya. Jangan menunda pemeriksaan.',
+         media_url = '', urutan = 4, terbit = 1, dihapus = 0, updated_at = SYSDATETIME()
+   WHERE tipe = 'EDUKASI' AND judul = N'Tanda Bahaya Kehamilan yang Perlu Diwaspadai';
+ELSE
+  INSERT INTO dbo.Konten_Publik (konten_id, tipe, judul, isi, media_url, urutan, terbit, dihapus) VALUES
+   (NEWID(), 'EDUKASI', N'Tanda Bahaya Kehamilan yang Perlu Diwaspadai',
+    N'Segera hubungi fasilitas kesehatan jika terjadi perdarahan, nyeri perut hebat, demam tinggi, gerakan janin berkurang, atau keluar cairan sebelum waktunya. Jangan menunda pemeriksaan.',
+    '', 4, 1, 0);
+
+-- ===== Jadwal Praktik Sesi (Pagi & Sore) =====
+IF NOT EXISTS (SELECT 1 FROM dbo.Jadwal_Praktik WHERE tanggal >= CAST(SYSDATETIME() AS DATE))
+BEGIN
+  DECLARE @staf_bdn_jdwl UNIQUEIDENTIFIER = (SELECT TOP 1 staf_id FROM dbo.Staf WHERE nip = 'STF-BDN-01');
+  IF @staf_bdn_jdwl IS NULL SET @staf_bdn_jdwl = (SELECT TOP 1 staf_id FROM dbo.Staf WHERE aktif = 1);
+  DECLARE @unit_bdn_jdwl UNIQUEIDENTIFIER = (SELECT TOP 1 unit_id FROM dbo.Unit_Pelayanan WHERE kode = 'UNIT_BIDAN');
+  IF @unit_bdn_jdwl IS NULL SET @unit_bdn_jdwl = (SELECT TOP 1 unit_id FROM dbo.Unit_Pelayanan WHERE aktif = 1);
+  DECLARE @rg_kia_jdwl   UNIQUEIDENTIFIER = (SELECT TOP 1 ruangan_id FROM dbo.Ruangan WHERE kode = 'RG-KIA');
+  IF @rg_kia_jdwl IS NULL SET @rg_kia_jdwl = (SELECT TOP 1 ruangan_id FROM dbo.Ruangan WHERE status = 'AKTIF');
+
+  IF @staf_bdn_jdwl IS NOT NULL AND @unit_bdn_jdwl IS NOT NULL AND @rg_kia_jdwl IS NOT NULL
+  BEGIN
+    DECLARE @jdwl_i INT = 0;
+    WHILE @jdwl_i < 14
+    BEGIN
+      DECLARE @tgl_sesi DATE = DATEADD(DAY, @jdwl_i, CAST(SYSDATETIME() AS DATE));
+      INSERT INTO dbo.Jadwal_Praktik (jadwal_id, staf_id, unit_id, ruangan_id, tanggal, jam_mulai, jam_selesai, kuota_maks, durasi_per_pasien, aktif)
+      VALUES (NEWID(), @staf_bdn_jdwl, @unit_bdn_jdwl, @rg_kia_jdwl, @tgl_sesi, '08:00:00', '12:00:00', 15, 20, 1);
+      INSERT INTO dbo.Jadwal_Praktik (jadwal_id, staf_id, unit_id, ruangan_id, tanggal, jam_mulai, jam_selesai, kuota_maks, durasi_per_pasien, aktif)
+      VALUES (NEWID(), @staf_bdn_jdwl, @unit_bdn_jdwl, @rg_kia_jdwl, @tgl_sesi, '16:00:00', '20:00:00', 15, 20, 1);
+      SET @jdwl_i = @jdwl_i + 1;
+    END
+  END
+END
 
 COMMIT;
 GO

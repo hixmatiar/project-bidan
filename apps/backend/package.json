@@ -11,14 +11,17 @@
     "test": "jest --runInBand"
   },
   "dependencies": {
+    "@types/multer": "^2.3.0",
     "bcryptjs": "^3.0.3",
     "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mssql": "^12.7.15",
+    "multer": "^2.5.0",
     "node-cron": "^4.6.0",
     "nodemailer": "^10.6.0",
     "zod": "^4.6.7"

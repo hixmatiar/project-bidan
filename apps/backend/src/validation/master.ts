@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidSchema } from './common';
 import type { MasterConfig } from '../repositories/master.repository';
 import type { Profile } from '../types';
 import { ADMIN_LOKAL, P, SEMUA_STAF } from '../auth/profiles';
@@ -15,9 +16,10 @@ export interface MasterDefinition {
   read: Profile[];
   create?: Profile[];
   update?: Profile[];
+  delete?: Profile[];
 }
 
-const uuid = (): z.ZodType => z.string().uuid('Format ID tidak valid');
+const uuid = (): z.ZodType => uuidSchema;
 const text = (max = 255): z.ZodType => z.string().min(1).max(max);
 const optionalText = (max = 255): z.ZodType => z.string().max(max);
 const integer = (): z.ZodType => z.number().int();
@@ -125,8 +127,8 @@ export const MASTER_DEFINITIONS: MasterDefinition[] = [
     },
     fields: {
       unit_id: UUID_OPT(),
-      kode: KODE(),
-      nama: NAMA(),
+      kode: TEXT_OPT(30),
+      nama: field(text(100), true),
       kategori: field(text(30), true),
       satuan: TEXT_OPT(20),
       kode_icd9: TEXT_OPT(20),
@@ -134,7 +136,8 @@ export const MASTER_DEFINITIONS: MasterDefinition[] = [
     },
     read: SEMUA_STAF,
     create: ADMIN_LOKAL,
-    update: ADMIN_LOKAL
+    update: ADMIN_LOKAL,
+    delete: ADMIN_LOKAL
   },
   {
     path: '/paket-layanan',
@@ -187,6 +190,21 @@ export const MASTER_DEFINITIONS: MasterDefinition[] = [
     },
     read: ADMIN_LOKAL,
     create: ADMIN_LOKAL
+  },
+  {
+    path: '/master/diagnosa',
+    config: {
+      table: '[Diagnosa]',
+      pk: 'diagnosa_id',
+      columns: ['kode_icd', 'nama'],
+      orderBy: 'kode_icd'
+    },
+    fields: {
+      kode_icd: TEXT_OPT(30),
+      nama: field(text(100), true)
+    },
+    read: SEMUA_STAF,
+    create: [P.SUPERADMIN, P.ADMIN_LOKAL, P.DOKTER, P.PERAWAT]
   },
   {
     path: '/master/vaksin',

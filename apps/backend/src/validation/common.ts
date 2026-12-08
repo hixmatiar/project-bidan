@@ -3,7 +3,8 @@ import ApiError from '../errors/ApiError';
 
 export const emptyBodySchema = z.object({});
 
-export const uuidSchema = z.string().uuid('Format ID tidak valid');
+export const GUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+export const uuidSchema = z.string().trim().regex(GUID_REGEX, 'Format ID tidak valid');
 export const idParams = z.object({ id: uuidSchema });
 
 export const paginationSchema = z.object({
@@ -19,17 +20,33 @@ export const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD');
 
+export const todayIsoWib = (): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+
 export const dateTimeSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/, 'Format tanggal/waktu tidak valid');
 
 export const phoneSchema = z
   .string()
-  .regex(/^(0|\+62)\d{8,}$/, 'Nomor telepon harus diawali 0 atau +62 dan minimal 10 digit');
+  .trim()
+  .regex(/^08\d{8,11}$/, 'Nomor telepon harus diawali 08, hanya berisi angka 0-9, dan panjang 10-13 digit');
 
-export const nikSchema = z.string().regex(/^\d{16}$/, 'NIK harus 16 digit angka');
+export const nikSchema = z.string().trim().regex(/^\d{16}$/, 'NIK harus 16 digit angka');
 
-export const optionalEmailSchema = z.string().email('Format email tidak valid').max(254).optional();
+export const emailStringSchema = z
+  .string()
+  .trim()
+  .min(5, 'Format email tidak valid')
+  .max(254, 'Email maksimal 254 karakter')
+  .refine((val) => !/\s/.test(val), 'Email tidak boleh mengandung spasi')
+  .pipe(z.string().email('Format email tidak valid'))
+  .transform((val) => val.toLowerCase());
+
+export const optionalEmailSchema = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  emailStringSchema.optional()
+);
 
 export const parseInput = <S extends z.ZodType>(schema: S, value: unknown, label: string): z.infer<S> => {
   const result = schema.safeParse(value);
@@ -54,17 +71,23 @@ export const paginate = (value: unknown, fallback: number, max: number): number 
   return Math.min(Math.trunc(parsed), max);
 };
 
-export const periodRange = (value: { dari?: string; sampai?: string }): void => {
+export const hitungPanjangHariInklusif = (dariIso: string, sampaiIso: string): number => {
+  const [dy = 0, dm = 1, dd = 1] = dariIso.split('-').map(Number);
+  const [sy = 0, sm = 1, sd = 1] = sampaiIso.split('-').map(Number);
+  const dariUtc = Date.UTC(dy, dm - 1, dd);
+  const sampaiUtc = Date.UTC(sy, sm - 1, sd);
+  return Math.round((sampaiUtc - dariUtc) / 86_400_000) + 1;
+};
+
+export const periodRange = (value: { dari?: string | null; sampai?: string | null }): void => {
   if (value.dari && value.sampai && value.dari > value.sampai) {
     throw ApiError.validation('Validasi periode gagal', [
       { path: ['dari'], message: 'Tanggal awal tidak boleh lebih besar dari tanggal akhir' }
     ]);
   }
   if (value.dari && value.sampai) {
-    const dari = new Date(value.dari);
-    const sampai = new Date(value.sampai);
-    const days = (sampai.getTime() - dari.getTime()) / 86_400_000;
-    if (days > 366) {
+    const inclusiveDays = hitungPanjangHariInklusif(value.dari, value.sampai);
+    if (inclusiveDays > 366) {
       throw ApiError.validation('Validasi periode gagal', [
         { path: ['sampai'], message: 'Rentang periode maksimal 366 hari' }
       ]);

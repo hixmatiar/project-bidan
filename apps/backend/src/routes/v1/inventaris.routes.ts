@@ -9,6 +9,7 @@ import {
   batchSchema,
   obatSchema,
   obatUpdateSchema,
+  resepListSchema,
   resepPengeluaranSchema,
   restockSchema,
   stokListSchema
@@ -19,6 +20,7 @@ import {
   list,
   listBatch,
   listGudang,
+  listResep,
   listRiwayat,
   listStokGudang,
   pengeluaranResep,
@@ -165,6 +167,21 @@ defineRoute(
   requireProfiles(...PERSEDIAAN),
   validate({ params: idParams, body: emptyBodySchema }),
   listStokGudang
+);
+
+defineRoute(
+  router,
+  {
+    method: 'post',
+    path: '/resep/list',
+    auth: true,
+    profiles: PERSEDIAAN,
+    schemas: { body: resepListSchema }
+  },
+  authenticate,
+  requireProfiles(...PERSEDIAAN),
+  validate({ body: resepListSchema }),
+  listResep
 );
 
 defineRoute(

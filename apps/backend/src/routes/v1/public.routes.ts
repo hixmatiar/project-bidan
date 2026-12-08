@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validate } from './_validate';
 import { defineRoute } from './_registry';
 import {
+  antreanListSchema,
   cekPasienSchema,
   jadwalListSchema,
   kontenListSchema,
@@ -11,6 +12,7 @@ import {
 import {
   cekPasien,
   createReservasi,
+  listAntreanPublik,
   listJadwal,
   listKonten,
   listLayanan
@@ -51,6 +53,13 @@ defineRoute(
   { method: 'post', path: '/public/pasien/cek', auth: false, profiles: [], schemas: { body: cekPasienSchema } },
   validate({ body: cekPasienSchema }),
   cekPasien
+);
+
+defineRoute(
+  router,
+  { method: 'post', path: '/public/antrean/list', auth: false, profiles: [], schemas: { body: antreanListSchema } },
+  validate({ body: antreanListSchema }),
+  listAntreanPublik
 );
 
 defineRoute(

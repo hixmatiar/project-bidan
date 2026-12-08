@@ -5,13 +5,14 @@ import { validate } from './_validate';
 import { defineRoute } from './_registry';
 import { emptyBodySchema, idParams } from '../../validation/common';
 import { ADMIN_LOKAL, KASIR, P } from '../../auth/profiles';
-import { bayarSchema, hargaSchema, refParams, tagihanListSchema } from '../../validation/keuangan';
+import { bayarSchema, hargaListSchema, hargaSchema, refParams, rekapPendapatanSchema, tagihanListSchema } from '../../validation/keuangan';
 import {
   bayar,
   detailTagihan,
   listHarga,
   listTagihan,
   rekap,
+  rekapPendapatan,
   riwayatHarga,
   setHarga
 } from '../../controllers/keuangan.controller';
@@ -71,13 +72,28 @@ defineRoute(
     method: 'post',
     path: '/keuangan/rekap/list',
     auth: true,
-    profiles: KASIR,
+    profiles: HARGA_BACA,
     schemas: { body: tagihanListSchema }
   },
   authenticate,
-  requireProfiles(...KASIR),
+  requireProfiles(...HARGA_BACA),
   validate({ body: tagihanListSchema }),
   rekap
+);
+
+defineRoute(
+  router,
+  {
+    method: 'post',
+    path: '/keuangan/rekap-pendapatan/list',
+    auth: true,
+    profiles: HARGA_BACA,
+    schemas: { body: rekapPendapatanSchema }
+  },
+  authenticate,
+  requireProfiles(...HARGA_BACA),
+  validate({ body: rekapPendapatanSchema }),
+  rekapPendapatan
 );
 
 defineRoute(
@@ -87,11 +103,11 @@ defineRoute(
     path: '/harga/list',
     auth: true,
     profiles: HARGA_BACA,
-    schemas: { body: emptyBodySchema }
+    schemas: { body: hargaListSchema }
   },
   authenticate,
   requireProfiles(...HARGA_BACA),
-  validate({ body: emptyBodySchema }),
+  validate({ body: hargaListSchema }),
   listHarga
 );
 

@@ -1,4 +1,5 @@
 import express, { Request, Response } from 'express';
+import path from 'path';
 import helmet from 'helmet';
 import cors from 'cors';
 import compression from 'compression';
@@ -15,7 +16,8 @@ export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
   app.use(originGuard);
   app.use(
     cors({
@@ -48,7 +50,7 @@ export function createApp() {
     keyPrefix: 'auth'
   });
 
-  app.get('/health', (req: Request, res: Response) => {
+  app.get('/health', (_req: Request, res: Response) => {
     res.status(200).json({
       success: true,
       data: {
@@ -58,9 +60,10 @@ export function createApp() {
     });
   });
 
+  app.use('/api/v1', globalLimiter);
   app.use('/api/v1/auth/login', authLimiter);
   app.use('/api/v1/auth/reset', authLimiter);
-  app.use('/api/v1', globalLimiter, v1Router);
+  app.use('/api/v1', v1Router);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

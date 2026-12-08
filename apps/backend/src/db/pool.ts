@@ -1,8 +1,17 @@
 import sql from 'mssql';
 import config from '../config/env';
+import { getAuditContext } from './auditContext';
+import type { AuditContext } from './auditContext';
+
+/** Selalu di-set di batch yang sama dengan query agar tidak mewarisi konteks koneksi pooled. */
+const AUDIT_PREFIX = `EXEC sp_set_session_context N'akun_id', @__audit_akun;
+EXEC sp_set_session_context N'user_ref', @__audit_user;
+EXEC sp_set_session_context N'keterangan', @__audit_keterangan;
+`;
 
 export class SqlConnection {
   #pool: sql.ConnectionPool | null;
+  #connecting: Promise<sql.ConnectionPool> | null;
   #config: sql.config;
 
   constructor() {
@@ -23,20 +32,30 @@ export class SqlConnection {
       }
     };
     this.#pool = null;
+    this.#connecting = null;
   }
 
   async connect(): Promise<sql.ConnectionPool> {
     if (this.#pool && this.#pool.connected) {
       return this.#pool;
     }
-    try {
-      this.#pool = new sql.ConnectionPool(this.#config);
-      await this.#pool.connect();
-      return this.#pool;
-    } catch (err) {
-      this.#pool = null;
-      throw err;
+    if (this.#connecting) {
+      return this.#connecting;
     }
+    this.#connecting = (async () => {
+      try {
+        const nextPool = new sql.ConnectionPool(this.#config);
+        await nextPool.connect();
+        this.#pool = nextPool;
+        return nextPool;
+      } catch (err) {
+        this.#pool = null;
+        throw err;
+      } finally {
+        this.#connecting = null;
+      }
+    })();
+    return this.#connecting;
   }
 
   // ponytail: tabel ber-trigger audit menolak OUTPUT tanpa INTO (SQL error 334),
@@ -88,33 +107,31 @@ export class SqlConnection {
     return `DECLARE @__omo_ids TABLE (id ${key.type});\n${rewritten};\nSELECT * FROM [${table}] WHERE [${key.pk}] IN (SELECT id FROM @__omo_ids);`;
   }
 
-  async query<T>(text: string, params: Record<string, unknown> = {}, context?: { key: string; value: string }): Promise<sql.IResult<T>> {
+  #applyAuditContext(request: sql.Request, context?: AuditContext): void {
+    const ctx = context ?? getAuditContext();
+    request.input('__audit_akun', sql.NVarChar(64), ctx.akunId ?? null);
+    request.input('__audit_user', sql.NVarChar(100), ctx.userRef ?? null);
+    request.input('__audit_keterangan', sql.NVarChar(200), ctx.keterangan ?? null);
+  }
+
+  async query<T>(text: string, params: Record<string, unknown> = {}, context?: AuditContext): Promise<sql.IResult<T>> {
     const pool = await this.connect();
     const request = pool.request();
     const statement = /OUTPUT\s+(?:INSERTED|DELETED)\./i.test(text) ? await this.#rewriteOutput(text) : text;
-
-    if (context && context.key && context.value) {
-      await request.input('_ctx_key', sql.VarChar, context.key);
-      await request.input('_ctx_val', sql.VarChar, context.value);
-      await request.query(`EXEC sp_set_session_context @key = @_ctx_key, @value = @_ctx_val;`);
-    }
+    this.#applyAuditContext(request, context);
 
     for (const [key, value] of Object.entries(params)) {
       request.input(key, value);
     }
-    const result = await request.query<T>(statement);
+    const result = await request.query<T>(AUDIT_PREFIX + statement);
     return result;
   }
 
-  async execute<T>(procName: string, params: Record<string, unknown> = {}, context?: { key: string; value: string }): Promise<sql.IResult<T>> {
+  async execute<T>(procName: string, params: Record<string, unknown> = {}, context?: AuditContext): Promise<sql.IResult<T>> {
     const pool = await this.connect();
     const request = pool.request();
-
-    if (context && context.key && context.value) {
-      await request.input('_ctx_key', sql.VarChar, context.key);
-      await request.input('_ctx_val', sql.VarChar, context.value);
-      await request.query(`EXEC sp_set_session_context @key = @_ctx_key, @value = @_ctx_val;`);
-    }
+    this.#applyAuditContext(request, context);
+    await request.batch(AUDIT_PREFIX);
 
     for (const [key, value] of Object.entries(params)) {
       request.input(key, value);
@@ -135,6 +152,22 @@ export class SqlConnection {
       await transaction.rollback();
       throw err;
     }
+  }
+
+  async queryInTx<T>(
+    tx: sql.Transaction,
+    text: string,
+    params: Record<string, unknown> = {},
+    context?: AuditContext
+  ): Promise<sql.IResult<T>> {
+    const request = new sql.Request(tx);
+    const statement = /OUTPUT\s+(?:INSERTED|DELETED)\./i.test(text) ? await this.#rewriteOutput(text) : text;
+    this.#applyAuditContext(request, context);
+
+    for (const [key, value] of Object.entries(params)) {
+      request.input(key, value);
+    }
+    return request.query<T>(AUDIT_PREFIX + statement);
   }
 
   async close(): Promise<void> {

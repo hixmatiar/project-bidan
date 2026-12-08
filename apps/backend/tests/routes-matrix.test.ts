@@ -56,10 +56,10 @@ const berlabel = (r: { method: string; path: string }): string => `${r.method} $
 describe('Inventaris endpoint /api/v1', () => {
   const registry = getRouteRegistry();
 
-  test('tepat 126 endpoint bisnis terdaftar', () => {
+  test('seluruh endpoint bisnis terdaftar sinkron dengan registry', () => {
     const bisnis = routes.filter((rute) => rute.path !== '/');
-    expect(bisnis.length).toBe(126);
-    expect(registry.length).toBe(126);
+    expect(bisnis.length).toBe(139);
+    expect(registry.length).toBe(139);
   });
 
   test('tidak ada duplikat method+path', () => {
@@ -67,10 +67,43 @@ describe('Inventaris endpoint /api/v1', () => {
     expect(unik.size).toBe(routes.length);
   });
 
-  test('setiap endpoint memiliki skema validasi', () => {
+  test('setiap endpoint memiliki skema validasi sesuai bentuk request', () => {
+    // Endpoint aksi tanpa payload: hanya memakai params, tidak butuh body.
+    const tanpaBody = new Set([
+      'POST /kunjungan/:id/tagihan/detail',
+      'POST /pasien/:id/rme/detail',
+      'POST /pasien/:id/rme/export',
+      'POST /notifikasi/:id/kirim-ulang',
+      'PATCH /reservasi/:id/batal',
+      'POST /konten/upload'
+    ]);
+
     for (const meta of registry) {
-      expect(Object.keys(meta.schemas).length).toBeGreaterThan(0);
+      const label = `${meta.method.toUpperCase()} ${meta.path}`;
+      if (label !== 'POST /konten/upload') {
+        expect(Object.keys(meta.schemas).length).toBeGreaterThan(0);
+      }
+
+      if (meta.path.includes(':')) {
+        expect({ label, hasParams: meta.schemas.params !== undefined }).toEqual({ label, hasParams: true });
+      }
+
+      if (['post', 'patch', 'put'].includes(meta.method) && !tanpaBody.has(label)) {
+        expect({ label, hasBody: meta.schemas.body !== undefined }).toEqual({ label, hasBody: true });
+      }
+
+      if (meta.auth) {
+        expect({ label, punyaProfil: meta.profiles.length > 0 }).toEqual({ label, punyaProfil: true });
+      } else {
+        expect(meta.profiles).toHaveLength(0);
+      }
     }
+  });
+
+  test('registry sinkron dengan router yang benar-benar terpasang', () => {
+    const dariRouter = new Set(routes.filter((rute) => rute.path !== '/').map(berlabel));
+    const dariRegistry = new Set(registry.map((meta) => `${meta.method.toUpperCase()} ${meta.path}`));
+    expect([...dariRegistry].sort()).toEqual([...dariRouter].sort());
   });
 
   test('hanya endpoint publik yang tidak memerlukan autentikasi', () => {
@@ -78,6 +111,7 @@ describe('Inventaris endpoint /api/v1', () => {
     expect(publik.sort()).toEqual(
       [
         'POST /auth/login',
+        'POST /auth/register-pasien',
         'POST /auth/reset/request',
         'POST /auth/reset/verify',
         'POST /public/konten/list',
@@ -85,6 +119,7 @@ describe('Inventaris endpoint /api/v1', () => {
         'POST /public/jadwal/list',
         'POST /public/sesi/list',
         'POST /public/pasien/cek',
+        'POST /public/antrean/list',
         'POST /public/reservasi'
       ].sort()
     );
