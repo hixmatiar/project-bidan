@@ -5,6 +5,8 @@ import type { AmbulansItem, PaginationMeta, Ruangan } from '../../api/types';
 import { ModalDialog } from '../common/ModalDialog';
 import { PaginationBar } from '../common/PaginationBar';
 import { StatePanel } from '../common/StatePanel';
+import { TableSearch } from '../common/TableSearch';
+import { barisCocok } from '../common/tableSearchUtils';
 import { getRolePermissions } from '../../utils/rbac';
 import { formatTanggalId, getTodayIsoWib } from '../../utils/validators';
 
@@ -40,6 +42,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
 
   // Subtab 1: IGD & Kunjungan Aktif
   const [igdQueue, setIgdQueue] = useState<Record<string, unknown>[]>([]);
+  const [triaseQuery, setTriaseQuery] = useState('');
   const [kjRows, setKjRows] = useState<Record<string, unknown>[]>([]);
   const [kjMeta, setKjMeta] = useState<PaginationMeta | null>(null);
   const [kjPage, setKjPage] = useState(1);
@@ -62,6 +65,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
   // Subtab 2: Rawat Inap Actions
   const [ranapLoading, setRanapLoading] = useState(false);
   const [ranapError, setRanapError] = useState<string | null>(null);
+  const [bedIgdQuery, setBedIgdQuery] = useState('');
   const [visiteTarget, setVisiteTarget] = useState<Record<string, unknown> | null>(null);
   const [visiteText, setVisiteText] = useState('');
   const [pindahTarget, setPindahTarget] = useState<Record<string, unknown> | null>(null);
@@ -75,6 +79,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
   const [opRows, setOpRows] = useState<Record<string, unknown>[]>([]);
   const [opLoading, setOpLoading] = useState(false);
   const [opError, setOpError] = useState<string | null>(null);
+  const [operasiQuery, setOperasiQuery] = useState('');
   const [modalOpOpen, setModalOpOpen] = useState(false);
   const [opKunjunganId, setOpKunjunganId] = useState('');
   const [opLayananId, setOpLayananId] = useState('');
@@ -88,6 +93,8 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
   const [tripRows, setTripRows] = useState<Record<string, unknown>[]>([]);
   const [ambLoading, setAmbLoading] = useState(false);
   const [ambError, setAmbError] = useState<string | null>(null);
+  const [ambulansQuery, setAmbulansQuery] = useState('');
+  const [logAmbulansQuery, setLogAmbulansQuery] = useState('');
   const [modalAmbOpen, setModalAmbOpen] = useState(false);
   const [ambPlat, setAmbPlat] = useState('');
   const [ambJenis, setAmbJenis] = useState('ADVANCE_LIFE_SUPPORT');
@@ -349,6 +356,38 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
     }
   };
 
+  const triaseTampil = igdQueue.filter((t) =>
+    barisCocok(t, triaseQuery, ['level', 'nama_pasien', 'no_rm', 'keluhan_utama', 'keputusan', 'dpjp_nama'])
+  );
+  const bedTampil = beds.filter((b) =>
+    barisCocok(b, bedIgdQuery, [
+      'no_bed',
+      'ruangan',
+      'kelas_nama',
+      'kelas',
+      'status',
+      'nama_pasien',
+      'no_rm',
+      'visite_terakhir'
+    ])
+  );
+  const operasiTampil = opRows.filter((op) =>
+    barisCocok(op, operasiQuery, [
+      'nama_pasien',
+      'no_rm',
+      'nama_layanan',
+      'ruangan',
+      'jenis_anestesi',
+      'status'
+    ])
+  );
+  const ambulansTampil = ambRows.filter((a) =>
+    barisCocok({ ...a }, ambulansQuery, ['plat_nomor', 'jenis', 'tahun', 'kapasitas', 'status'])
+  );
+  const logAmbulansTampil = tripRows.filter((tr) =>
+    barisCocok(tr, logAmbulansQuery, ['plat_nomor', 'nama_pasien', 'asal', 'tujuan', 'status'])
+  );
+
   return (
     <div>
       <div className="simrs-subtabs" role="tablist" aria-label="Submodul instalasi rumah sakit">
@@ -360,7 +399,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
             aria-selected={subtab === 'igd'}
             onClick={() => setSubtab('igd')}
           >
-            {perms.canViewTriaseQueue ? 'IGD 24 Jam & Episode Kunjungan' : 'Episode Kunjungan & Admisi'}
+            {perms.canViewTriaseQueue ? 'IGD 24 Jam & Kunjungan' : 'Kunjungan & Admisi'}
           </button>
         )}
         {perms.igdRanapSubtabs.includes('ranap') && (
@@ -424,43 +463,61 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                   <StatePanel kind="empty" title="Tidak ada antrean triase IGD yang menunggu penanganan." />
                 </div>
               ) : (
-                <div className="table-scroll">
-                  <table className="clinical-table">
-                    <thead>
-                      <tr>
-                        <th>Level Triase</th>
-                        <th>Pasien &amp; No. RM</th>
-                        <th>Keluhan Utama</th>
-                        <th>Keputusan Triase</th>
-                        <th>DPJP</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {igdQueue.map((t) => (
-                        <tr key={String(t.triase_id)}>
-                          <td>
-                            <span
-                              className={`status-tag ${
-                                t.level === 'P1' || t.level === 'P2' ? 'tag-danger' : 'tag-warn'
-                              }`}
-                            >
-                              {String(t.level)}
-                            </span>
-                          </td>
-                          <td>
-                            <strong>{String(t.nama_pasien ?? '-')}</strong>
-                            <div className="tabular-nums" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-                              {String(t.no_rm ?? '')}
-                            </div>
-                          </td>
-                          <td>{String(t.keluhan_utama ?? '-')}</td>
-                          <td>{String(t.keputusan ?? '-')}</td>
-                          <td>{String(t.dpjp_nama ?? '-')}</td>
+                <>
+                  <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                    <TableSearch
+                      value={triaseQuery}
+                      onChange={setTriaseQuery}
+                      placeholder="Cari pasien, No. RM, level, atau keluhan..."
+                      ariaLabel="Cari antrean triase IGD"
+                    />
+                  </div>
+                  <div className="table-scroll">
+                    <table className="clinical-table">
+                      <thead>
+                        <tr>
+                          <th>Level Triase</th>
+                          <th>Pasien &amp; No. RM</th>
+                          <th>Keluhan Utama</th>
+                          <th>Keputusan Triase</th>
+                          <th>DPJP</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {triaseTampil.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: 'center' }}>
+                              Tidak ada data yang cocok dengan pencarian.
+                            </td>
+                          </tr>
+                        ) : (
+                          triaseTampil.map((t) => (
+                            <tr key={String(t.triase_id)}>
+                              <td>
+                                <span
+                                  className={`status-tag ${
+                                    t.level === 'P1' || t.level === 'P2' ? 'tag-danger' : 'tag-warn'
+                                  }`}
+                                >
+                                  {String(t.level)}
+                                </span>
+                              </td>
+                              <td>
+                                <strong>{String(t.nama_pasien ?? '-')}</strong>
+                                <div className="tabular-nums" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
+                                  {String(t.no_rm ?? '')}
+                                </div>
+                              </td>
+                              <td>{String(t.keluhan_utama ?? '-')}</td>
+                              <td>{String(t.keputusan ?? '-')}</td>
+                              <td>{String(t.dpjp_nama ?? '-')}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -503,7 +560,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
 
             {kjLoading ? (
               <div className="surface-card-body">
-                <StatePanel kind="loading" title="Memuat episode kunjungan pasien..." />
+                <StatePanel kind="loading" title="Memuat kunjungan pasien..." />
               </div>
             ) : kjError ? (
               <div className="surface-card-body">
@@ -630,20 +687,36 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
               <StatePanel kind="empty" title="Belum ada tempat tidur terdaftar." />
             </div>
           ) : (
-            <div className="table-scroll">
-              <table className="clinical-table">
-                <thead>
-                  <tr>
-                    <th>No. Bed &amp; Bangsal</th>
-                    <th>Kelas</th>
-                    <th>Status Bed</th>
-                    <th>Pasien Dirawat</th>
-                    <th>Visite Terakhir</th>
-                    <th>Kendali Rawat Inap</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {beds.map((b) => {
+            <>
+              <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                <TableSearch
+                  value={bedIgdQuery}
+                  onChange={setBedIgdQuery}
+                  placeholder="Cari no. bed, bangsal, kelas, pasien, atau status..."
+                  ariaLabel="Cari tempat tidur rawat inap"
+                />
+              </div>
+              <div className="table-scroll">
+                <table className="clinical-table">
+                  <thead>
+                    <tr>
+                      <th>No. Bed &amp; Bangsal</th>
+                      <th>Kelas</th>
+                      <th>Status Bed</th>
+                      <th>Pasien Dirawat</th>
+                      <th>Visite Terakhir</th>
+                      <th>Kendali Rawat Inap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bedTampil.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center' }}>
+                          Tidak ada data yang cocok dengan pencarian.
+                        </td>
+                      </tr>
+                    ) : (
+                    bedTampil.map((b) => {
                     const st = String(b.status ?? '');
                     const occupied = st === 'TERISI' && Boolean(b.rawat_inap_id);
                     return (
@@ -748,10 +821,12 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                         </td>
                       </tr>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -780,20 +855,36 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
               <StatePanel kind="empty" title="Belum ada jadwal tindakan operasi tercatat." />
             </div>
           ) : (
-            <div className="table-scroll">
-              <table className="clinical-table">
-                <thead>
-                  <tr>
-                    <th>Jadwal Mulai</th>
-                    <th>Pasien</th>
-                    <th>Tindakan &amp; Kamar OK</th>
-                    <th>Anestesi</th>
-                    <th>Status</th>
-                    {perms.canUpdateOperasi && <th>Pembaruan Status</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {opRows.map((op) => {
+            <>
+              <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                <TableSearch
+                  value={operasiQuery}
+                  onChange={setOperasiQuery}
+                  placeholder="Cari pasien, No. RM, tindakan, ruangan, atau status..."
+                  ariaLabel="Cari jadwal operasi"
+                />
+              </div>
+              <div className="table-scroll">
+                <table className="clinical-table">
+                  <thead>
+                    <tr>
+                      <th>Jadwal Mulai</th>
+                      <th>Pasien</th>
+                      <th>Tindakan &amp; Kamar OK</th>
+                      <th>Anestesi</th>
+                      <th>Status</th>
+                      {perms.canUpdateOperasi && <th>Pembaruan Status</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {operasiTampil.length === 0 ? (
+                      <tr>
+                        <td colSpan={perms.canUpdateOperasi ? 6 : 5} style={{ textAlign: 'center' }}>
+                          Tidak ada data yang cocok dengan pencarian.
+                        </td>
+                      </tr>
+                    ) : (
+                    operasiTampil.map((op) => {
                     const st = String(op.status ?? '');
                     return (
                       <tr key={String(op.operasi_id)}>
@@ -851,10 +942,12 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                         )}
                       </tr>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -884,20 +977,36 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                 <StatePanel kind="empty" title="Belum ada armada ambulans terdaftar." />
               </div>
             ) : (
-              <div className="table-scroll">
-                <table className="clinical-table">
-                  <thead>
-                    <tr>
-                      <th>Plat Nomor</th>
-                      <th>Jenis &amp; Tahun</th>
-                      <th>Kapasitas</th>
-                      <th>Uji KIR Berikutnya</th>
-                      <th>Status</th>
-                      {canAmbulansTrip && <th>Aksi Evakuasi</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ambRows.map((a) => (
+              <>
+                <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                  <TableSearch
+                    value={ambulansQuery}
+                    onChange={setAmbulansQuery}
+                    placeholder="Cari plat nomor, jenis, tahun, atau status..."
+                    ariaLabel="Cari armada ambulans"
+                  />
+                </div>
+                <div className="table-scroll">
+                  <table className="clinical-table">
+                    <thead>
+                      <tr>
+                        <th>Plat Nomor</th>
+                        <th>Jenis &amp; Tahun</th>
+                        <th>Kapasitas</th>
+                        <th>Uji KIR Berikutnya</th>
+                        <th>Status</th>
+                        {canAmbulansTrip && <th>Aksi Evakuasi</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ambulansTampil.length === 0 ? (
+                        <tr>
+                          <td colSpan={canAmbulansTrip ? 6 : 5} style={{ textAlign: 'center' }}>
+                            Tidak ada data yang cocok dengan pencarian.
+                          </td>
+                        </tr>
+                      ) : (
+                      ambulansTampil.map((a) => (
                       <tr key={a.ambulans_id}>
                         <td>
                           <strong>{a.plat_nomor}</strong>
@@ -922,10 +1031,12 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                           </td>
                         )}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                      ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
@@ -939,38 +1050,56 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                   <StatePanel kind="empty" title="Belum ada riwayat perjalanan ambulans." />
                 </div>
               ) : (
-                <div className="table-scroll">
-                  <table className="clinical-table">
-                    <thead>
-                      <tr>
-                        <th>Waktu Berangkat</th>
-                        <th>Armada</th>
-                        <th>Pasien</th>
-                        <th>Rute (Asal ke Tujuan)</th>
-                        <th>Jarak</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tripRows.map((tr) => (
-                        <tr key={String(tr.perjalanan_id)}>
-                          <td className="tabular-nums">{formatTanggalId(String(tr.waktu_berangkat ?? ''))}</td>
-                          <td>
-                            <strong>{String(tr.plat_nomor ?? '-')}</strong>
-                          </td>
-                          <td>{String(tr.nama_pasien ?? '-')}</td>
-                          <td>
-                            {String(tr.asal ?? '')} ke {String(tr.tujuan ?? '')}
-                          </td>
-                          <td className="tabular-nums">{String(tr.jarak_km ?? 0)} km</td>
-                          <td>
-                            <span className="status-tag tag-info">{String(tr.status ?? '')}</span>
-                          </td>
+                <>
+                  <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                    <TableSearch
+                      value={logAmbulansQuery}
+                      onChange={setLogAmbulansQuery}
+                      placeholder="Cari armada, pasien, asal, tujuan, atau status..."
+                      ariaLabel="Cari log perjalanan ambulans"
+                    />
+                  </div>
+                  <div className="table-scroll">
+                    <table className="clinical-table">
+                      <thead>
+                        <tr>
+                          <th>Waktu Berangkat</th>
+                          <th>Armada</th>
+                          <th>Pasien</th>
+                          <th>Rute (Asal ke Tujuan)</th>
+                          <th>Jarak</th>
+                          <th>Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {logAmbulansTampil.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: 'center' }}>
+                              Tidak ada data yang cocok dengan pencarian.
+                            </td>
+                          </tr>
+                        ) : (
+                        logAmbulansTampil.map((tr) => (
+                          <tr key={String(tr.perjalanan_id)}>
+                            <td className="tabular-nums">{formatTanggalId(String(tr.waktu_berangkat ?? ''))}</td>
+                            <td>
+                              <strong>{String(tr.plat_nomor ?? '-')}</strong>
+                            </td>
+                            <td>{String(tr.nama_pasien ?? '-')}</td>
+                            <td>
+                              {String(tr.asal ?? '')} ke {String(tr.tujuan ?? '')}
+                            </td>
+                            <td className="tabular-nums">{String(tr.jarak_km ?? 0)} km</td>
+                            <td>
+                              <span className="status-tag tag-info">{String(tr.status ?? '')}</span>
+                            </td>
+                          </tr>
+                        ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -1213,7 +1342,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
         <form onSubmit={handleCreateOperasi}>
           <div className="field-group">
             <label className="field-label" htmlFor="op-kj">
-              Episode Kunjungan Pasien *
+              Kunjungan Pasien *
             </label>
             <select
               id="op-kj"
