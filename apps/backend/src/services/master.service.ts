@@ -43,7 +43,7 @@ export class MasterService {
 
   create(
     body: Record<string, unknown>,
-    auth?: { akunId?: string; peran?: string }
+    auth?: { akunId?: string; peran?: string; stafId?: string | null }
   ): Promise<Record<string, unknown> | undefined> {
     const values = this.pick(body);
     if (Object.keys(values).length === 0) {
@@ -58,11 +58,36 @@ export class MasterService {
       return this.createStafAsync(values, body, auth);
     }
 
+    if (this.definition.path === '/insiden') {
+      return this.createInsidenAsync(values, auth);
+    }
+
     if (this.definition.path !== '/layanan') {
       return this.repository.create(values);
     }
 
     return this.createLayananAsync(values, auth);
+  }
+
+  private async createInsidenAsync(
+    values: Record<string, unknown>,
+    auth?: { akunId?: string; peran?: string; stafId?: string | null }
+  ): Promise<Record<string, unknown> | undefined> {
+    const pelaporKosong =
+      values.pelapor_staf_id === undefined ||
+      values.pelapor_staf_id === null ||
+      String(values.pelapor_staf_id).trim() === '';
+    if (pelaporKosong) {
+      if (auth?.stafId) {
+        values.pelapor_staf_id = auth.stafId;
+      } else {
+        throw ApiError.validation('Pelapor laporan insiden wajib terisi. Muat ulang halaman lalu coba lagi.');
+      }
+    }
+    if (values.unit_id === undefined || values.unit_id === null || String(values.unit_id).trim() === '') {
+      throw ApiError.validation('Unit pelayanan wajib dipilih.');
+    }
+    return this.repository.create(values);
   }
 
   private async createUnitAsync(

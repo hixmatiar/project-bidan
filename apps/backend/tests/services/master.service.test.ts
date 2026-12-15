@@ -75,3 +75,65 @@ describe('MasterService', () => {
     expect(repoList).toHaveBeenCalledWith(500, 25);
   });
 });
+
+describe('MasterService /insiden', () => {
+  let repoCreate: jest.SpyInstance;
+  let service: MasterService;
+
+  beforeEach(() => {
+    jest.restoreAllMocks();
+    repoCreate = jest.spyOn(MasterRepository.prototype, 'create').mockResolvedValue({ insiden_id: 'ins-1' });
+    const definisiInsiden = MASTER_DEFINITIONS.find((d) => d.path === '/insiden');
+    if (!definisiInsiden) throw new Error('definisi /insiden tidak ditemukan');
+    service = new MasterService(definisiInsiden);
+  });
+
+  test('create mengisi pelapor_staf_id dari auth.stafId bila body tidak menyertakannya', async () => {
+    await service.create(
+      { unit_id: 'unit-1', jenis: 'KEJADIAN_TIDAK_CEDERA', deskripsi: 'Uji', status: 'DILAPORKAN', tgl: '2026-12-15' },
+      { akunId: 'akun-1', peran: 'ADMIN_LOKAL', stafId: 'staf-auth' }
+    );
+
+    expect(repoCreate).toHaveBeenCalledWith({
+      unit_id: 'unit-1',
+      jenis: 'KEJADIAN_TIDAK_CEDERA',
+      pelapor_staf_id: 'staf-auth',
+      deskripsi: 'Uji',
+      status: 'DILAPORKAN',
+      tgl: '2026-12-15'
+    });
+  });
+
+  test('create menolak 422 bila pelapor kosong dan auth.stafId tidak ada', async () => {
+    const err = await ambilError(
+      service.create(
+        { unit_id: 'unit-1', jenis: 'KEJADIAN_TIDAK_CEDERA', deskripsi: 'Uji', status: 'DILAPORKAN', tgl: '2026-12-15' },
+        { akunId: 'akun-1', peran: 'ADMIN_LOKAL', stafId: null }
+      )
+    );
+
+    expect(err.statusCode).toBe(422);
+    expect(repoCreate).not.toHaveBeenCalled();
+  });
+
+  test('create menolak 422 bila unit_id kosong', async () => {
+    const err = await ambilError(
+      service.create(
+        { jenis: 'KEJADIAN_TIDAK_CEDERA', deskripsi: 'Uji', status: 'DILAPORKAN', tgl: '2026-12-15' },
+        { akunId: 'akun-1', peran: 'ADMIN_LOKAL', stafId: 'staf-auth' }
+      )
+    );
+
+    expect(err.statusCode).toBe(422);
+    expect(repoCreate).not.toHaveBeenCalled();
+  });
+
+  test('create meneruskan jenis panjang utuh ke repository', async () => {
+    await service.create(
+      { unit_id: 'unit-1', jenis: 'KEJADIAN_TIDAK_DIHARAPKAN', deskripsi: 'Uji', status: 'DILAPORKAN', tgl: '2026-12-15' },
+      { akunId: 'akun-1', peran: 'ADMIN_LOKAL', stafId: 'staf-auth' }
+    );
+
+    expect(repoCreate).toHaveBeenCalledWith(expect.objectContaining({ jenis: 'KEJADIAN_TIDAK_DIHARAPKAN' }));
+  });
+});

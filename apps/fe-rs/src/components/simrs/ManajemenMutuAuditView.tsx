@@ -617,10 +617,8 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
   const handleCreateInsiden = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const firstStafId = stafRows[0]?.staf_id ? String(stafRows[0].staf_id) : undefined;
       await simrsApi.laporInsiden({
         unit_id: inUnitId,
-        ...(firstStafId ? { pelapor_staf_id: firstStafId } : {}),
         jenis: inJenis,
         tingkat_keparahan: inSeverity,
         deskripsi: inDeskripsi.trim(),
