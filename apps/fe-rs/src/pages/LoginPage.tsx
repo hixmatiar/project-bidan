@@ -5,7 +5,6 @@ import { authApi } from '../api/endpoints';
 import { pesanErrorApi } from '../api/errors';
 import { AddressInput, EMPTY_ADDRESS, type StructuredAddressValue } from '../components/common/AddressInput';
 import { BrandMark } from '../components/common/BrandMark';
-import { ThemeToggle, type ThemeMode } from '../components/common/ThemeToggle';
 import {
   getMinBirthDateIsoWib,
   getTodayIsoWib,
@@ -20,7 +19,7 @@ import {
 
 interface LoginPageProps {
   initialTab?: 'login' | 'register';
-  theme: ThemeMode;
+  theme: string;
   onToggleTheme: () => void;
   onBackToPublic: () => void;
   onLoginSuccess: (role: string, subRole: string | null) => void;
@@ -40,8 +39,6 @@ interface LoginErrorBody {
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   initialTab = 'login',
-  theme,
-  onToggleTheme,
   onBackToPublic,
   onLoginSuccess
 }) => {
@@ -268,7 +265,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <BrandMark subtitle="Portal Pasien & Workspace SIMRS" />
           </button>
           <div className="header-actions">
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             <button type="button" className="btn btn-outline" onClick={onBackToPublic}>
               Kembali ke Beranda Publik
             </button>
