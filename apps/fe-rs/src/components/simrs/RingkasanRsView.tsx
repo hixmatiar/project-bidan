@@ -3,6 +3,8 @@ import { publicRsApi, simrsApi } from '../../api/endpoints';
 import { pesanErrorApi } from '../../api/errors';
 import type { DirektoriRumahSakitResponse } from '../../api/types';
 import { StatePanel } from '../common/StatePanel';
+import { TableSearch } from '../common/TableSearch';
+import { barisCocok } from '../common/tableSearchUtils';
 import { getRolePermissions } from '../../utils/rbac';
 import { formatTanggalId } from '../../utils/validators';
 
@@ -18,6 +20,7 @@ export const RingkasanRsView: React.FC<RingkasanRsViewProps> = ({ effectiveProfi
   const [totalKunjungan, setTotalKunjungan] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [kunjunganQuery, setKunjunganQuery] = useState('');
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -46,16 +49,29 @@ export const RingkasanRsView: React.FC<RingkasanRsViewProps> = ({ effectiveProfi
   }
 
   if (error) {
-    return <StatePanel kind="error" title="Gagal Memuat Pusat Komando RS" description={error} onRetry={loadSummary} />;
+    return <StatePanel kind="error" title="Gagal Memuat Pusat Control" description={error} onRetry={loadSummary} />;
   }
 
   const rk = direktori?.ringkasan;
+  const kunjunganTampil = kunjunganTerbaru.filter((k) =>
+    barisCocok(k, kunjunganQuery, [
+      'nama_pasien',
+      'no_rm',
+      'jenis_kunjungan',
+      'nama_unit',
+      'dpjp_nama',
+      'status',
+      'triase_level',
+      'no_bed',
+      'nama_ruangan_ranap'
+    ])
+  );
 
   return (
     <div>
       <div className="bed-summary-strip" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
         <div className="metric-tile">
-          <div className="metric-tile-label">Total Episode Kunjungan RS</div>
+          <div className="metric-tile-label">Total Kunjungan RS</div>
           <div className="metric-tile-value">{totalKunjungan}</div>
           <div style={{ marginTop: '0.5rem' }}>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => onNavigateModule('admisi')}>
@@ -112,7 +128,7 @@ export const RingkasanRsView: React.FC<RingkasanRsViewProps> = ({ effectiveProfi
       <div className="surface-card">
         <div className="surface-card-header">
           <div>
-            <h2 style={{ fontSize: '1.1rem' }}>Episode Kunjungan Pasien Terbaru</h2>
+            <h2 style={{ fontSize: '1.1rem' }}>Kunjungan Pasien Terbaru</h2>
             <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
               Menampilkan aktivitas kunjungan Rawat Jalan, IGD, dan Rawat Inap langsung dari tabel Kunjungan.
             </p>
@@ -132,58 +148,76 @@ export const RingkasanRsView: React.FC<RingkasanRsViewProps> = ({ effectiveProfi
             />
           </div>
         ) : (
-          <div className="table-scroll">
-            <table className="clinical-table">
-              <thead>
-                <tr>
-                  <th>Tanggal</th>
-                  <th>Pasien &amp; No. RM</th>
-                  <th>Jenis Layanan</th>
-                  <th>Unit &amp; DPJP</th>
-                  <th>Status Klinis</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kunjunganTerbaru.map((k) => (
-                  <tr key={String(k.kunjungan_id)}>
-                    <td className="tabular-nums">{formatTanggalId(String(k.tgl_masuk ?? ''))}</td>
-                    <td>
-                      <strong>{String(k.nama_pasien ?? '-')}</strong>
-                      <div className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                        No. RM: {String(k.no_rm ?? '-')}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`status-tag ${k.jenis_kunjungan === 'IGD' ? 'tag-warn' : 'tag-info'}`}>
-                        {String(k.jenis_kunjungan ?? '-')}
-                      </span>
-                      {Boolean(k.triase_level) && (
-                        <span className="status-tag tag-danger" style={{ marginLeft: '0.35rem' }}>
-                          Triase {String(k.triase_level)}
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      <strong>{String(k.nama_unit ?? '-')}</strong>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-                        {String(k.dpjp_nama ?? '-')}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`status-tag ${k.status === 'SELESAI' ? 'tag-ok' : 'tag-neutral'}`}>
-                        {String(k.status ?? '-')}
-                      </span>
-                      {Boolean(k.no_bed) && (
-                        <div style={{ fontSize: '0.78rem', color: 'var(--brand-teal)', marginTop: '0.2rem' }}>
-                          Bed {String(k.no_bed)} ({String(k.nama_ruangan_ranap ?? '')})
-                        </div>
-                      )}
-                    </td>
+          <>
+            <div style={{ padding: '0.75rem 1.25rem 0' }}>
+              <TableSearch
+                value={kunjunganQuery}
+                onChange={setKunjunganQuery}
+                placeholder="Cari pasien, No. RM, unit, atau status..."
+                ariaLabel="Cari kunjungan pasien terbaru"
+              />
+            </div>
+            <div className="table-scroll">
+              <table className="clinical-table">
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Pasien &amp; No. RM</th>
+                    <th>Jenis Layanan</th>
+                    <th>Unit &amp; DPJP</th>
+                    <th>Status Klinis</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {kunjunganTampil.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center' }}>
+                        Tidak ada data yang cocok dengan pencarian.
+                      </td>
+                    </tr>
+                  ) : (
+                    kunjunganTampil.map((k) => (
+                      <tr key={String(k.kunjungan_id)}>
+                        <td className="tabular-nums">{formatTanggalId(String(k.tgl_masuk ?? ''))}</td>
+                        <td>
+                          <strong>{String(k.nama_pasien ?? '-')}</strong>
+                          <div className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                            No. RM: {String(k.no_rm ?? '-')}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`status-tag ${k.jenis_kunjungan === 'IGD' ? 'tag-warn' : 'tag-info'}`}>
+                            {String(k.jenis_kunjungan ?? '-')}
+                          </span>
+                          {Boolean(k.triase_level) && (
+                            <span className="status-tag tag-danger" style={{ marginLeft: '0.35rem' }}>
+                              Triase {String(k.triase_level)}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <strong>{String(k.nama_unit ?? '-')}</strong>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                            {String(k.dpjp_nama ?? '-')}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`status-tag ${k.status === 'SELESAI' ? 'tag-ok' : 'tag-neutral'}`}>
+                            {String(k.status ?? '-')}
+                          </span>
+                          {Boolean(k.no_bed) && (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--brand-teal)', marginTop: '0.2rem' }}>
+                              Bed {String(k.no_bed)} ({String(k.nama_ruangan_ranap ?? '')})
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>
