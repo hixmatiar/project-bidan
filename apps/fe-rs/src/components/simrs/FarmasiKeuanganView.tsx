@@ -5,6 +5,8 @@ import type { PaginationMeta } from '../../api/types';
 import { ModalDialog } from '../common/ModalDialog';
 import { PaginationBar } from '../common/PaginationBar';
 import { StatePanel } from '../common/StatePanel';
+import { TableSearch } from '../common/TableSearch';
+import { barisCocok } from '../common/tableSearchUtils';
 import { getRolePermissions } from '../../utils/rbac';
 import { formatRupiah, formatTanggalId, getTodayIsoWib } from '../../utils/validators';
 
@@ -42,6 +44,7 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
   const [gudangList, setGudangList] = useState<Record<string, unknown>[]>([]);
   const [selectedGudangId, setSelectedGudangId] = useState('');
   const [stokGudangRows, setStokGudangRows] = useState<Record<string, unknown>[]>([]);
+  const [batchStokQuery, setBatchStokQuery] = useState('');
 
   const [modalObatOpen, setModalObatOpen] = useState(false);
   const [obKode, setObKode] = useState('');
@@ -61,6 +64,7 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
 
   // Subtab 2: Resep
   const [resepRows, setResepRows] = useState<Record<string, unknown>[]>([]);
+  const [resepQuery, setResepQuery] = useState('');
   const [resepLoading, setResepLoading] = useState(false);
   const [resepError, setResepError] = useState<string | null>(null);
 
@@ -80,6 +84,7 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
 
   // Subtab 4: Klaim Penjamin (BPJS / Asuransi)
   const [klaimRows, setKlaimRows] = useState<Record<string, unknown>[]>([]);
+  const [klaimQuery, setKlaimQuery] = useState('');
   const [klaimMeta, setKlaimMeta] = useState<PaginationMeta | null>(null);
   const [klaimPage, setKlaimPage] = useState(1);
   const [klaimPerPage, setKlaimPerPage] = useState(10);
@@ -282,6 +287,24 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
     }
   };
 
+  const stokBatchTampil = stokGudangRows.filter((sb) =>
+    barisCocok(sb, batchStokQuery, ['no_batch', 'nama_generik', 'nama_obat', 'tgl_kedaluwarsa', 'jumlah'])
+  );
+  const resepTampil = resepRows.filter((r) =>
+    barisCocok(r, resepQuery, [
+      'nama_pasien',
+      'no_rm',
+      'nama_obat',
+      'nama_dagang',
+      'nama_generik',
+      'status_penyerahan',
+      'status'
+    ])
+  );
+  const klaimTampil = klaimRows.filter((kl) =>
+    barisCocok(kl, klaimQuery, ['no_sep', 'nama_pasien', 'nama_penjamin', 'kode_grup_tarif', 'status'])
+  );
+
   return (
     <div>
       <div className="simrs-subtabs" role="tablist" aria-label="Submodul farmasi dan keuangan">
@@ -449,7 +472,7 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
           {canDispense && gudangList.length > 0 && (
             <div className="surface-card">
               <div className="surface-card-header">
-                <h2 style={{ fontSize: '1.05rem' }}>Sebaran Stok Batch Multi-Gudang (FEFO)</h2>
+                <h2 style={{ fontSize: '1.05rem' }}>Sebaran Stok Batch Multi-Gudang</h2>
                 <select
                   aria-label="Pilih gudang farmasi"
                   className="field-select"
@@ -474,32 +497,50 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
                   <StatePanel kind="empty" title="Belum ada batch obat aktif pada gudang yang dipilih." />
                 </div>
               ) : (
-                <div className="table-scroll">
-                  <table className="clinical-table">
-                    <thead>
-                      <tr>
-                        <th>No. Batch</th>
-                        <th>Obat</th>
-                        <th>Kedaluwarsa</th>
-                        <th>Sisa Batch</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stokGudangRows.map((sb, i) => (
-                        <tr key={String(sb.batch_id ?? i)}>
-                          <td>
-                            <strong>{String(sb.no_batch ?? '-')}</strong>
-                          </td>
-                          <td>{String(sb.nama_generik ?? sb.nama_obat ?? '-')}</td>
-                          <td className="tabular-nums">{formatTanggalId(String(sb.tgl_kedaluwarsa ?? ''))}</td>
-                          <td className="tabular-nums">
-                            <strong>{String(sb.jumlah ?? 0)}</strong>
-                          </td>
+                <>
+                  <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                    <TableSearch
+                      value={batchStokQuery}
+                      onChange={setBatchStokQuery}
+                      placeholder="Cari no. batch, nama obat, atau tanggal kedaluwarsa..."
+                      ariaLabel="Cari batch stok gudang"
+                    />
+                  </div>
+                  <div className="table-scroll">
+                    <table className="clinical-table">
+                      <thead>
+                        <tr>
+                          <th>No. Batch</th>
+                          <th>Obat</th>
+                          <th>Kedaluwarsa</th>
+                          <th>Sisa Batch</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {stokBatchTampil.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} style={{ textAlign: 'center' }}>
+                              Tidak ada data yang cocok dengan pencarian.
+                            </td>
+                          </tr>
+                        ) : (
+                          stokBatchTampil.map((sb, i) => (
+                            <tr key={String(sb.batch_id ?? i)}>
+                              <td>
+                                <strong>{String(sb.no_batch ?? '-')}</strong>
+                              </td>
+                              <td>{String(sb.nama_generik ?? sb.nama_obat ?? '-')}</td>
+                              <td className="tabular-nums">{formatTanggalId(String(sb.tgl_kedaluwarsa ?? ''))}</td>
+                              <td className="tabular-nums">
+                                <strong>{String(sb.jumlah ?? 0)}</strong>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -527,80 +568,98 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
               <StatePanel kind="empty" title="Belum ada antrean resep obat yang menunggu penyerahan." />
             </div>
           ) : (
-            <div className="table-scroll">
-              <table className="clinical-table">
-                <thead>
-                  <tr>
-                    <th>Tanggal</th>
-                    <th>Pasien</th>
-                    <th>Rincian Obat</th>
-                    <th>Status Penyerahan</th>
-                    <th>Aksi Farmasi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resepRows.map((r, idx) => {
-                    const st = String(r.status_penyerahan ?? r.status ?? 'BELUM_DISERAHKAN');
-                    const selesai = st === 'SUDAH_DISERAHKAN' || st === 'DISERAHKAN' || st === 'DITEBUS_LUAR';
-                    return (
-                      <tr key={`${String(r.resep_id)}-${String(r.obat_id ?? idx)}`}>
-                        <td className="tabular-nums">{formatTanggalId(String(r.tanggal ?? ''))}</td>
-                        <td>
-                          <strong>{String(r.nama_pasien ?? '-')}</strong>
-                          <div className="tabular-nums" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-                            {String(r.no_rm ?? '')}
-                          </div>
-                        </td>
-                        <td>
-                          <strong>{String(r.nama_obat ?? r.nama_dagang ?? r.nama_generik ?? 'Resep Klinis')}</strong>
-                          {Boolean(r.jumlah) && (
-                            <span className="tabular-nums"> • {String(r.jumlah)} {String(r.satuan ?? '')}</span>
-                          )}
-                        </td>
-                        <td>
-                          <span className={`status-tag ${selesai ? 'tag-ok' : 'tag-warn'}`}>{st}</span>
-                        </td>
-                        <td>
-                          {!selesai ? (
-                            <button
-                              type="button"
-                              className="btn btn-teal btn-sm"
-                              onClick={async () => {
-                                try {
-                                  const payload: Record<string, unknown> = {};
-                                  if (selectedGudangId) payload.gudang_id = selectedGudangId;
-                                  if (r.obat_id) {
-                                    payload.items = [
-                                      {
-                                        obat_id: String(r.obat_id),
-                                        aksi: 'SERAHKAN_PMB',
-                                        qty: Math.max(1, Number(r.jumlah ?? 1))
-                                      }
-                                    ];
-                                  }
-                                  await simrsApi.serahkanResep(String(r.resep_id), payload);
-                                  setFeedback({ type: 'ok', text: 'Obat resep berhasil diserahkan ke pasien.' });
-                                  await loadResep();
-                                } catch (err) {
-                                  setFeedback({
-                                    type: 'err',
-                                    text: pesanErrorApi(err, 'Gagal menyerahkan resep farmasi.')
-                                  });
-                                }
-                              }}
-                            >
-                              Serahkan Farmasi RS
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>Selesai</span>
-                          )}
+            <>
+              <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                <TableSearch
+                  value={resepQuery}
+                  onChange={setResepQuery}
+                  placeholder="Cari pasien, No. RM, obat, atau status..."
+                  ariaLabel="Cari antrean resep"
+                />
+              </div>
+              <div className="table-scroll">
+                <table className="clinical-table">
+                  <thead>
+                    <tr>
+                      <th>Tanggal</th>
+                      <th>Pasien</th>
+                      <th>Rincian Obat</th>
+                      <th>Status Penyerahan</th>
+                      <th>Aksi Farmasi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resepTampil.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} style={{ textAlign: 'center' }}>
+                          Tidak ada data yang cocok dengan pencarian.
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      resepTampil.map((r, idx) => {
+                        const st = String(r.status_penyerahan ?? r.status ?? 'BELUM_DISERAHKAN');
+                        const selesai = st === 'SUDAH_DISERAHKAN' || st === 'DISERAHKAN' || st === 'DITEBUS_LUAR';
+                        return (
+                          <tr key={`${String(r.resep_id)}-${String(r.obat_id ?? idx)}`}>
+                            <td className="tabular-nums">{formatTanggalId(String(r.tanggal ?? ''))}</td>
+                            <td>
+                              <strong>{String(r.nama_pasien ?? '-')}</strong>
+                              <div className="tabular-nums" style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
+                                {String(r.no_rm ?? '')}
+                              </div>
+                            </td>
+                            <td>
+                              <strong>{String(r.nama_obat ?? r.nama_dagang ?? r.nama_generik ?? 'Resep Klinis')}</strong>
+                              {Boolean(r.jumlah) && (
+                                <span className="tabular-nums"> • {String(r.jumlah)} {String(r.satuan ?? '')}</span>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`status-tag ${selesai ? 'tag-ok' : 'tag-warn'}`}>{st}</span>
+                            </td>
+                            <td>
+                              {!selesai ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-teal btn-sm"
+                                  onClick={async () => {
+                                    try {
+                                      const payload: Record<string, unknown> = {};
+                                      if (selectedGudangId) payload.gudang_id = selectedGudangId;
+                                      if (r.obat_id) {
+                                        payload.items = [
+                                          {
+                                            obat_id: String(r.obat_id),
+                                            aksi: 'SERAHKAN_PMB',
+                                            qty: Math.max(1, Number(r.jumlah ?? 1))
+                                          }
+                                        ];
+                                      }
+                                      await simrsApi.serahkanResep(String(r.resep_id), payload);
+                                      setFeedback({ type: 'ok', text: 'Obat resep berhasil diserahkan ke pasien.' });
+                                      await loadResep();
+                                    } catch (err) {
+                                      setFeedback({
+                                        type: 'err',
+                                        text: pesanErrorApi(err, 'Gagal menyerahkan resep farmasi.')
+                                      });
+                                    }
+                                  }}
+                                >
+                                  Serahkan Farmasi RS
+                                </button>
+                              ) : (
+                                <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>Selesai</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -756,6 +815,14 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
             </div>
           ) : (
             <>
+              <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                <TableSearch
+                  value={klaimQuery}
+                  onChange={setKlaimQuery}
+                  placeholder="Cari pasien, No. SEP, penjamin, atau status..."
+                  ariaLabel="Cari klaim penjamin"
+                />
+              </div>
               <div className="table-scroll">
                 <table className="clinical-table">
                   <thead>
@@ -769,46 +836,54 @@ export const FarmasiKeuanganView: React.FC<FarmasiKeuanganViewProps> = ({ effect
                     </tr>
                   </thead>
                   <tbody>
-                    {klaimRows.map((kl) => (
-                      <tr key={String(kl.klaim_id)}>
-                        <td className="tabular-nums">
-                          <strong>{String(kl.no_sep)}</strong>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-                            Ajuan: {formatTanggalId(String(kl.tgl_ajuan_iso ?? kl.tgl_ajuan ?? ''))}
-                          </div>
-                        </td>
-                        <td>
-                          <strong>{String(kl.nama_pasien ?? '-')}</strong>
-                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
-                            {String(kl.nama_penjamin ?? '')}
-                          </div>
-                        </td>
-                        <td>{String(kl.kode_grup_tarif)}</td>
-                        <td className="tabular-nums">{formatRupiah(kl.tarif_klaim)}</td>
-                        <td>
-                          <span className={`status-tag ${kl.status === 'DIBAYAR' ? 'tag-ok' : 'tag-info'}`}>
-                            {String(kl.status)}
-                          </span>
-                        </td>
-                        <td>
-                          {kl.status !== 'DIBAYAR' && (
-                            <button
-                              type="button"
-                              className="btn btn-teal btn-sm"
-                              onClick={async () => {
-                                await simrsApi.ubahKlaimPenjamin(String(kl.klaim_id), {
-                                  status: 'DIBAYAR',
-                                  tgl_dibayar: getTodayIsoWib()
-                                });
-                                await loadKlaim();
-                              }}
-                            >
-                              Tandai Cair / Dibayar
-                            </button>
-                          )}
+                    {klaimTampil.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center' }}>
+                          Tidak ada data yang cocok dengan pencarian.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      klaimTampil.map((kl) => (
+                        <tr key={String(kl.klaim_id)}>
+                          <td className="tabular-nums">
+                            <strong>{String(kl.no_sep)}</strong>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                              Ajuan: {formatTanggalId(String(kl.tgl_ajuan_iso ?? kl.tgl_ajuan ?? ''))}
+                            </div>
+                          </td>
+                          <td>
+                            <strong>{String(kl.nama_pasien ?? '-')}</strong>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                              {String(kl.nama_penjamin ?? '')}
+                            </div>
+                          </td>
+                          <td>{String(kl.kode_grup_tarif)}</td>
+                          <td className="tabular-nums">{formatRupiah(kl.tarif_klaim)}</td>
+                          <td>
+                            <span className={`status-tag ${kl.status === 'DIBAYAR' ? 'tag-ok' : 'tag-info'}`}>
+                              {String(kl.status)}
+                            </span>
+                          </td>
+                          <td>
+                            {kl.status !== 'DIBAYAR' && (
+                              <button
+                                type="button"
+                                className="btn btn-teal btn-sm"
+                                onClick={async () => {
+                                  await simrsApi.ubahKlaimPenjamin(String(kl.klaim_id), {
+                                    status: 'DIBAYAR',
+                                    tgl_dibayar: getTodayIsoWib()
+                                  });
+                                  await loadKlaim();
+                                }}
+                              >
+                                Tandai Cair / Dibayar
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
