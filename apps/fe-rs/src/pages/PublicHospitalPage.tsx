@@ -25,8 +25,6 @@ import {
 } from '../utils/validators';
 
 interface PublicHospitalPageProps {
-  theme: string;
-  onToggleTheme: () => void;
   isAuthenticated: boolean;
   userRole: string | null;
   onOpenPortal: () => void;

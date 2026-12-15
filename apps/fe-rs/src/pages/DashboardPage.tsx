@@ -10,8 +10,6 @@ import { RingkasanRsView } from '../components/simrs/RingkasanRsView';
 import { getRolePermissions, type ModuleKey } from '../utils/rbac';
 
 interface DashboardPageProps {
-  theme: string;
-  onToggleTheme: () => void;
   onBackToPublic: () => void;
   onLogout: () => void;
 }

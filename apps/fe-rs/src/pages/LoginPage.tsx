@@ -19,8 +19,6 @@ import {
 
 interface LoginPageProps {
   initialTab?: 'login' | 'register';
-  theme: string;
-  onToggleTheme: () => void;
   onBackToPublic: () => void;
   onLoginSuccess: (role: string, subRole: string | null) => void;
 }

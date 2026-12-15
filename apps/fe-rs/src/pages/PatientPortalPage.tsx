@@ -9,8 +9,6 @@ import { barisCocok } from '../components/common/tableSearchUtils';
 import { formatRupiah, formatTanggalId } from '../utils/validators';
 
 interface PatientPortalPageProps {
-  theme: string;
-  onToggleTheme: () => void;
   onBackToPublic: () => void;
   onLogout: () => void;
 }
