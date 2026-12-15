@@ -5,8 +5,12 @@
    Core Palette (R-29): Academic Navy + Clinical Teal + 1 Priority Amber Accent
    ========================================================================== */
 
-:root,
-[data-theme="light"] {
+:root {
+  --font-main: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
   --bg-canvas: #faf9f5;
   --bg-surface: #ffffff;
   --bg-subtle: #f1efe7;
@@ -47,46 +51,6 @@
   --shadow-modal: 0 24px 48px -12px rgba(7, 43, 74, 0.28);
 }
 
-[data-theme="dark"] {
-  --bg-canvas: #08131f;
-  --bg-surface: #0f1f30;
-  --bg-subtle: #15293e;
-  --bg-elevated: #162b42;
-  --bg-navy-band: #0b2239;
-  --bg-navy-deep: #05101b;
-
-  --ink-primary: #f1f5f9;
-  --ink-secondary: #d3dde8;
-  --ink-muted: #9fb2c7;
-  --ink-on-dark: #f8fafc;
-  --ink-on-dark-muted: #cbd5e1;
-
-  --brand-navy: #38bdf8;
-  --brand-navy-hover: #7dd3fc;
-  --brand-teal: #2dd4bf;
-  --brand-teal-hover: #5eead4;
-  --brand-teal-soft: #113639;
-
-  --accent-amber: #fdba74;
-  --accent-amber-soft: #3b1d0c;
-  --accent-amber-border: #9a3412;
-
-  --status-ok: #86efac;
-  --status-ok-bg: #0f2f1e;
-  --status-warn: #fcd34d;
-  --status-warn-bg: #362409;
-  --status-danger: #fca5a5;
-  --status-danger-bg: #3b1216;
-  --status-info: #7dd3fc;
-  --status-info-bg: #0c2a3e;
-
-  --border-subtle: #223952;
-  --border-strong: #355270;
-  --focus-ring: #2dd4bf;
-  --shadow-elevated: 0 14px 30px -8px rgba(0, 0, 0, 0.5);
-  --shadow-modal: 0 24px 52px -12px rgba(0, 0, 0, 0.7);
-}
-
 *,
 *::before,
 *::after {
@@ -102,18 +66,27 @@ html {
 }
 
 body {
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-main);
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  line-height: 1.55;
+  line-height: 1.6;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+p,
+li,
+input,
+textarea,
+select {
+  font-family: var(--font-body);
 }
 
 h1,
 h2,
 .serif-heading {
-  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-family: var(--font-main);
   letter-spacing: -0.015em;
   line-height: 1.18;
 }
@@ -194,7 +167,7 @@ textarea:disabled,
 }
 
 .section-index {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-main);
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--brand-teal);
@@ -206,7 +179,7 @@ textarea:disabled,
 /* Layout Container */
 .container-wide {
   width: 100%;
-  max-width: 1260px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 0 1.5rem;
 }
@@ -274,7 +247,7 @@ textarea:disabled,
 }
 
 .brand-title {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-main);
   font-size: 1.32rem;
   font-weight: 700;
   line-height: 1.1;
@@ -342,10 +315,10 @@ textarea:disabled,
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.6rem 1.15rem;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 0.88rem;
+  padding: 0.75rem 1.35rem;
+  border-radius: var(--radius-md);
+  font-family: var(--font-main);
+  font-size: 0.9375rem;
   font-weight: 600;
   border: 1px solid transparent;
   text-decoration: none;
@@ -358,7 +331,8 @@ textarea:disabled,
 
 .btn-sm {
   min-height: 38px;
-  padding: 0.42rem 0.85rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
   font-size: 0.82rem;
 }
 
@@ -377,16 +351,6 @@ textarea:disabled,
 .btn-navy:hover:not(:disabled) {
   background: #0b3c66;
   border-color: #0b3c66;
-}
-
-[data-theme="dark"] .btn-navy {
-  background: #0f766e;
-  border-color: #14b8a6;
-  color: #ffffff;
-}
-
-[data-theme="dark"] .btn-navy:hover:not(:disabled) {
-  background: #0d9488;
 }
 
 .btn-teal {
@@ -419,25 +383,6 @@ textarea:disabled,
 
 .btn-danger:hover:not(:disabled) {
   filter: brightness(0.95);
-}
-
-.theme-toggle {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-  color: var(--ink-primary);
-  font-size: 0.82rem;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.theme-toggle:hover {
-  border-color: var(--border-strong);
 }
 
 /* Section 1: Editorial Asymmetric Hero (UCSF Health Task-First Entry) */
@@ -495,7 +440,7 @@ textarea:disabled,
 }
 
 .live-fact-num {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-main);
   font-size: 1.85rem;
   font-weight: 700;
   color: #ffffff;
@@ -597,7 +542,7 @@ textarea:disabled,
 .unit-ledger-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
 .unit-row-card {
@@ -640,7 +585,7 @@ textarea:disabled,
   border-radius: 8px;
   background: var(--brand-teal-soft);
   color: var(--brand-teal);
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-main);
   font-weight: 700;
   font-size: 1.15rem;
   display: flex;
@@ -671,7 +616,7 @@ textarea:disabled,
 }
 
 .metric-tile-value {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: var(--font-main);
   font-size: 1.85rem;
   font-weight: 700;
   color: var(--ink-primary);
@@ -749,7 +694,7 @@ textarea:disabled,
 }
 
 .field-label {
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ink-primary);
 }
@@ -759,13 +704,13 @@ textarea:disabled,
 .field-textarea {
   width: 100%;
   min-height: 44px;
-  padding: 0.6rem 0.85rem;
+  padding: 0.6rem 0.75rem;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-surface);
   color: var(--ink-primary);
-  font-family: inherit;
-  font-size: 0.9rem;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
   transition: border-color 0.15s ease;
 }
 
@@ -794,19 +739,19 @@ textarea:disabled,
 .form-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
 .form-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
 .form-grid-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 1rem;
 }
 
 /* Functional Status Tags (rectangular 4px radius per R-09 & R-11, NOT glowing capsule badges) */
@@ -895,13 +840,13 @@ textarea:disabled,
 .surface-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   margin-bottom: 1.25rem;
 }
 
 .surface-card-header {
-  padding: 1.1rem 1.35rem;
+  padding: 1.15rem 1.5rem;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -911,7 +856,7 @@ textarea:disabled,
 }
 
 .surface-card-body {
-  padding: 1.35rem;
+  padding: 1.5rem;
 }
 
 .table-scroll {
@@ -919,26 +864,42 @@ textarea:disabled,
   overflow-x: auto;
 }
 
+.table-search-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
+.table-search-input {
+  width: 260px;
+  max-width: 100%;
+}
+
 .clinical-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.86rem;
+  font-size: 0.825rem;
 }
 
 .clinical-table th,
 .clinical-table td {
-  padding: 0.78rem 1.1rem;
   border-bottom: 1px solid var(--border-subtle);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .clinical-table th {
+  padding: 0.65rem 0.9rem;
   background: var(--bg-subtle);
   color: var(--ink-secondary);
-  font-weight: 700;
-  font-size: 0.79rem;
+  font-weight: 900;
+  font-size: 0.75rem;
   white-space: nowrap;
+}
+
+.clinical-table td {
+  padding: 0.75rem 0.9rem;
+  font-family: var(--font-body);
 }
 
 .clinical-table tbody tr:hover {
@@ -960,12 +921,14 @@ textarea:disabled,
 /* SIMRS Authenticated Workspace Shell */
 .simrs-shell {
   display: flex;
+  align-items: stretch;
   min-height: 100vh;
   background: var(--bg-canvas);
 }
 
 .simrs-sidebar {
-  width: 276px;
+  width: 260px;
+  flex-shrink: 0;
   background: var(--bg-surface);
   border-right: 1px solid var(--border-subtle);
   display: flex;
@@ -1036,17 +999,17 @@ textarea:disabled,
 
 .simrs-main {
   flex: 1;
-  margin-left: 276px;
+  margin-left: 260px;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
 .simrs-topbar {
-  min-height: 68px;
+  min-height: 62px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 0.75rem 1.75rem;
+  padding: 0.65rem 2rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1058,7 +1021,10 @@ textarea:disabled,
 }
 
 .simrs-content {
-  padding: 1.65rem 1.75rem 3rem;
+  padding: 1.75rem 2rem 3rem;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
   flex: 1;
 }
 
@@ -1087,12 +1053,6 @@ textarea:disabled,
   background: var(--brand-navy);
   color: #ffffff;
   border-color: var(--brand-navy);
-}
-
-[data-theme="dark"] .subtab-btn[aria-selected="true"] {
-  background: #0f766e;
-  border-color: #2dd4bf;
-  color: #ffffff;
 }
 
 /* Accessible Modal Dialog (R-26, R-32) */
@@ -1218,14 +1178,6 @@ textarea:disabled,
   .header-actions {
     gap: 0.4rem;
     flex-shrink: 0;
-  }
-
-  .theme-toggle {
-    padding: 0.45rem 0.6rem;
-  }
-
-  .theme-toggle span {
-    display: none;
   }
 
   .mobile-drawer {
