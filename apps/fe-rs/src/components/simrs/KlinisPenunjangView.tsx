@@ -880,7 +880,7 @@ export const KlinisPenunjangView: React.FC<KlinisPenunjangViewProps> = ({ effect
         <form onSubmit={handleCreateOrder}>
           <div className="field-group">
             <label className="field-label" htmlFor="no-kj">
-              Episode Kunjungan Pasien *
+              Kunjungan Pasien *
             </label>
             <select
               id="no-kj"
