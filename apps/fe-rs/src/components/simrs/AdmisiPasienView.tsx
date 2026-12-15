@@ -6,6 +6,8 @@ import { AddressInput, EMPTY_ADDRESS, type StructuredAddressValue } from '../com
 import { ModalDialog } from '../common/ModalDialog';
 import { PaginationBar } from '../common/PaginationBar';
 import { StatePanel } from '../common/StatePanel';
+import { TableSearch } from '../common/TableSearch';
+import { barisCocok } from '../common/tableSearchUtils';
 import { getRolePermissions } from '../../utils/rbac';
 import {
   formatTanggalId,
@@ -105,6 +107,12 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
   const [jdMulai, setJdMulai] = useState('08:00');
   const [jdSelesai, setJdSelesai] = useState('12:00');
   const [jdKuota, setJdKuota] = useState(20);
+  const [jdDurasi, setJdDurasi] = useState(15);
+  const [editingJadwalId, setEditingJadwalId] = useState<string | null>(null);
+  const [jdStafNama, setJdStafNama] = useState('');
+  const [jdUnitNama, setJdUnitNama] = useState('');
+  const [jdRuanganNama, setJdRuanganNama] = useState('');
+  const [jadwalQuery, setJadwalQuery] = useState('');
   const [savingJadwal, setSavingJadwal] = useState(false);
 
   const canWalkIn = perms.canWalkInPasien;
@@ -387,7 +395,7 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
       });
       setFeedback({
         type: 'ok',
-        text: `Episode kunjungan ${admJenis} untuk ${String(admisiTarget.nama ?? '')} berhasil dibuat.`
+        text: `Kunjungan ${admJenis} untuk ${String(admisiTarget.nama ?? '')} berhasil dibuat.`
       });
       setAdmisiTarget(null);
       await loadMasterRefs();
@@ -409,33 +417,80 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
     }
   };
 
-  const handleCreateJadwal = async (e: React.FormEvent) => {
+  const openTambahJadwal = () => {
+    setEditingJadwalId(null);
+    setJdStafId('');
+    setJdUnitId('');
+    setJdRuanganId('');
+    setJdStafNama('');
+    setJdUnitNama('');
+    setJdRuanganNama('');
+    setJdTanggal(getTodayIsoWib());
+    setJdMulai('08:00');
+    setJdSelesai('12:00');
+    setJdKuota(20);
+    setJdDurasi(15);
+    setModalJadwalOpen(true);
+  };
+
+  const openEditJadwal = (row: Record<string, unknown>) => {
+    setEditingJadwalId(String(row.jadwal_id));
+    setJdTanggal(String(row.tanggal ?? '').slice(0, 10));
+    setJdMulai(String(row.jam_mulai ?? '').slice(0, 5));
+    setJdSelesai(String(row.jam_selesai ?? '').slice(0, 5));
+    setJdKuota(Number(row.kuota_maks ?? 0));
+    setJdDurasi(Number(row.durasi_per_pasien ?? 15));
+    setJdStafId(String(row.staf_id ?? ''));
+    setJdUnitId(String(row.unit_id ?? ''));
+    setJdRuanganId(String(row.ruangan_id ?? ''));
+    setJdStafNama(String(row.staf_nama ?? '—'));
+    setJdUnitNama(String(row.unit_nama ?? '—'));
+    setJdRuanganNama(String(row.ruangan_nama ?? '—'));
+    setModalJadwalOpen(true);
+  };
+
+  const handleSimpanJadwal = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingJadwal(true);
     setFeedback(null);
     try {
-      await simrsApi.buatJadwal({
-        staf_id: jdStafId,
-        unit_id: jdUnitId,
-        ruangan_id: jdRuanganId,
-        tanggal: jdTanggal,
-        jam_mulai: jdMulai,
-        jam_selesai: jdSelesai,
-        kuota_maks: Number(jdKuota),
-        durasi_per_pasien: 15,
-        aktif: true
-      });
-      setFeedback({ type: 'ok', text: 'Sesi jadwal praktik dokter berhasil ditambahkan.' });
+      if (editingJadwalId) {
+        await simrsApi.ubahJadwal(editingJadwalId, {
+          tanggal: jdTanggal,
+          jam_mulai: jdMulai,
+          jam_selesai: jdSelesai,
+          kuota_maks: Number(jdKuota),
+          durasi_per_pasien: Number(jdDurasi)
+        });
+        setFeedback({ type: 'ok', text: 'Sesi jadwal praktik berhasil diperbarui.' });
+      } else {
+        await simrsApi.buatJadwal({
+          staf_id: jdStafId,
+          unit_id: jdUnitId,
+          ruangan_id: jdRuanganId,
+          tanggal: jdTanggal,
+          jam_mulai: jdMulai,
+          jam_selesai: jdSelesai,
+          kuota_maks: Number(jdKuota),
+          durasi_per_pasien: Number(jdDurasi),
+          aktif: true
+        });
+        setFeedback({ type: 'ok', text: 'Sesi jadwal praktik dokter berhasil ditambahkan.' });
+      }
       setModalJadwalOpen(false);
+      setEditingJadwalId(null);
       await loadJadwal();
     } catch (err) {
-      setFeedback({ type: 'err', text: pesanErrorApi(err, 'Gagal membuat sesi jadwal praktik.') });
+      setFeedback({ type: 'err', text: pesanErrorApi(err, 'Gagal menyimpan sesi jadwal praktik.') });
     } finally {
       setSavingJadwal(false);
     }
   };
 
   const emptyBeds = beds.filter((b) => b.status === 'KOSONG');
+  const jadwalTampil = jadwalRows.filter((j) =>
+    barisCocok(j, jadwalQuery, ['staf_nama', 'unit_nama', 'ruangan_nama', 'tanggal', 'jam_mulai', 'jam_selesai'])
+  );
 
   return (
     <div>
@@ -448,7 +503,7 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
             aria-selected={subtab === 'pasien'}
             onClick={() => setSubtab('pasien')}
           >
-            Data Master Pasien &amp; Walk-In
+            Pasien &amp; Walk-In
           </button>
         )}
         {perms.admisiSubtabs.includes('antrean') && (
@@ -759,7 +814,7 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
           <div className="surface-card-header">
             <h2 style={{ fontSize: '1.08rem' }}>Jadwal Praktik Poliklinik Rumah Sakit</h2>
             {canManageJadwal && (
-              <button type="button" className="btn btn-navy btn-sm" onClick={() => setModalJadwalOpen(true)}>
+              <button type="button" className="btn btn-navy btn-sm" onClick={openTambahJadwal}>
                 Tambah Sesi Jadwal
               </button>
             )}
@@ -779,58 +834,91 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
             </div>
           ) : (
             <>
+              <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                <TableSearch
+                  value={jadwalQuery}
+                  onChange={setJadwalQuery}
+                  placeholder="Cari dokter, poli, ruangan, atau tanggal..."
+                  ariaLabel="Cari jadwal praktik"
+                />
+              </div>
               <div className="table-scroll">
                 <table className="clinical-table">
                   <thead>
                     <tr>
+                      <th>Dokter</th>
+                      <th>Poli</th>
+                      <th>Ruangan</th>
                       <th>Tanggal</th>
                       <th>Jam Praktik</th>
                       <th>Kuota Maksimal</th>
+                      <th>Durasi</th>
                       <th>Status Sesi</th>
                       {canManageJadwal && <th>Aksi</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {jadwalRows.map((j) => {
-                      const aktif = Boolean(j.aktif ?? j.is_active);
-                      return (
-                        <tr key={String(j.jadwal_id)}>
-                          <td className="tabular-nums">
-                            <strong>{formatTanggalId(String(j.tanggal ?? ''))}</strong>
-                          </td>
-                          <td className="tabular-nums">
-                            {String(j.jam_mulai ?? '').slice(0, 5)} s/d {String(j.jam_selesai ?? '').slice(0, 5)} WIB
-                          </td>
-                          <td className="tabular-nums">{String(j.kuota_maks ?? 0)} pasien</td>
-                          <td>
-                            <span className={`status-tag ${aktif ? 'tag-ok' : 'tag-neutral'}`}>
-                              {aktif ? 'AKTIF' : 'NONAKTIF'}
-                            </span>
-                          </td>
-                          {canManageJadwal && (
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-sm"
-                                onClick={async () => {
-                                  try {
-                                    await simrsApi.ubahJadwal(String(j.jadwal_id), { aktif: !aktif });
-                                    await loadJadwal();
-                                  } catch (err) {
-                                    setFeedback({
-                                      type: 'err',
-                                      text: pesanErrorApi(err, 'Gagal mengubah status jadwal.')
-                                    });
-                                  }
-                                }}
-                              >
-                                {aktif ? 'Nonaktifkan' : 'Aktifkan'}
-                              </button>
+                    {jadwalTampil.length === 0 ? (
+                      <tr>
+                        <td colSpan={canManageJadwal ? 9 : 8} style={{ textAlign: 'center' }}>
+                          Tidak ada data yang cocok dengan pencarian.
+                        </td>
+                      </tr>
+                    ) : (
+                      jadwalTampil.map((j) => {
+                        const aktif = Boolean(j.aktif ?? j.is_active);
+                        return (
+                          <tr key={String(j.jadwal_id)}>
+                            <td>{String(j.staf_nama ?? '—')}</td>
+                            <td>{String(j.unit_nama ?? '—')}</td>
+                            <td>{String(j.ruangan_nama ?? '—')}</td>
+                            <td className="tabular-nums">
+                              <strong>{formatTanggalId(String(j.tanggal ?? ''))}</strong>
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })}
+                            <td className="tabular-nums">
+                              {String(j.jam_mulai ?? '').slice(0, 5)} s/d {String(j.jam_selesai ?? '').slice(0, 5)} WIB
+                            </td>
+                            <td className="tabular-nums">{String(j.kuota_maks ?? 0)} pasien</td>
+                            <td className="tabular-nums">{String(j.durasi_per_pasien ?? 0)} mnt</td>
+                            <td>
+                              <span className={`status-tag ${aktif ? 'tag-ok' : 'tag-neutral'}`}>
+                                {aktif ? 'AKTIF' : 'NONAKTIF'}
+                              </span>
+                            </td>
+                            {canManageJadwal && (
+                              <td>
+                                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm"
+                                    onClick={() => openEditJadwal(j)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm"
+                                    onClick={async () => {
+                                      try {
+                                        await simrsApi.ubahJadwal(String(j.jadwal_id), { aktif: !aktif });
+                                        await loadJadwal();
+                                      } catch (err) {
+                                        setFeedback({
+                                          type: 'err',
+                                          text: pesanErrorApi(err, 'Gagal mengubah status jadwal.')
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    {aktif ? 'Nonaktifkan' : 'Aktifkan'}
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1161,76 +1249,88 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
               Batal
             </button>
             <button type="submit" className="btn btn-navy" disabled={savingAdmisi}>
-              {savingAdmisi ? 'Mendaftarkan...' : 'Buat Episode Kunjungan'}
+              {savingAdmisi ? 'Mendaftarkan...' : 'Buat Kunjungan'}
             </button>
           </div>
         </form>
       </ModalDialog>
 
-      {/* Modal Tambah Jadwal */}
+      {/* Modal Tambah / Edit Jadwal */}
       <ModalDialog
         open={modalJadwalOpen}
-        title="Tambah Sesi Jadwal Praktik Spesialis"
+        title={editingJadwalId ? 'Edit Sesi Jadwal Praktik' : 'Tambah Sesi Jadwal Praktik Spesialis'}
         onClose={() => setModalJadwalOpen(false)}
       >
-        <form onSubmit={handleCreateJadwal}>
+        <form onSubmit={handleSimpanJadwal}>
           <div className="field-group">
             <label className="field-label" htmlFor="jd-staf">
               Dokter / Tenaga Medis *
             </label>
-            <select
-              id="jd-staf"
-              className="field-select"
-              value={jdStafId}
-              onChange={(e) => setJdStafId(e.target.value)}
-              required
-            >
-              {stafMedisList.map((s) => (
-                <option key={String(s.staf_id)} value={String(s.staf_id)}>
-                  {String(s.nama)} ({String(s.jabatan ?? s.profesi_nama ?? '')})
-                </option>
-              ))}
-            </select>
+            {editingJadwalId ? (
+              <input id="jd-staf" type="text" className="field-input" value={jdStafNama} readOnly />
+            ) : (
+              <select
+                id="jd-staf"
+                className="field-select"
+                value={jdStafId}
+                onChange={(e) => setJdStafId(e.target.value)}
+                required
+              >
+                {stafMedisList.map((s) => (
+                  <option key={String(s.staf_id)} value={String(s.staf_id)}>
+                    {String(s.nama)} ({String(s.jabatan ?? s.profesi_nama ?? '')})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div className="form-grid-2">
             <div className="field-group">
               <label className="field-label" htmlFor="jd-unit">
                 Unit Poliklinik *
               </label>
-              <select
-                id="jd-unit"
-                className="field-select"
-                value={jdUnitId}
-                onChange={(e) => setJdUnitId(e.target.value)}
-                required
-              >
-                {units.map((u) => (
-                  <option key={u.unit_id} value={u.unit_id}>
-                    {u.nama}
-                  </option>
-                ))}
-              </select>
+              {editingJadwalId ? (
+                <input id="jd-unit" type="text" className="field-input" value={jdUnitNama} readOnly />
+              ) : (
+                <select
+                  id="jd-unit"
+                  className="field-select"
+                  value={jdUnitId}
+                  onChange={(e) => setJdUnitId(e.target.value)}
+                  required
+                >
+                  {units.map((u) => (
+                    <option key={u.unit_id} value={u.unit_id}>
+                      {u.nama}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="jd-ruang">
                 Ruangan Praktik *
               </label>
-              <select
-                id="jd-ruang"
-                className="field-select"
-                value={jdRuanganId}
-                onChange={(e) => setJdRuanganId(e.target.value)}
-                required
-              >
-                {rooms.map((r) => (
-                  <option key={r.ruangan_id} value={r.ruangan_id}>
-                    {r.nama}
-                  </option>
-                ))}
-              </select>
+              {editingJadwalId ? (
+                <input id="jd-ruang" type="text" className="field-input" value={jdRuanganNama} readOnly />
+              ) : (
+                <select
+                  id="jd-ruang"
+                  className="field-select"
+                  value={jdRuanganId}
+                  onChange={(e) => setJdRuanganId(e.target.value)}
+                  required
+                >
+                  {rooms.map((r) => (
+                    <option key={r.ruangan_id} value={r.ruangan_id}>
+                      {r.nama}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
-          <div className="form-grid-4">
+          <div className="form-grid-3">
             <div className="field-group">
               <label className="field-label" htmlFor="jd-tgl">
                 Tanggal *
@@ -1270,6 +1370,8 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
                 required
               />
             </div>
+          </div>
+          <div className="form-grid-2">
             <div className="field-group">
               <label className="field-label" htmlFor="jd-kuota">
                 Kuota *
@@ -1285,13 +1387,28 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
                 required
               />
             </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="jd-durasi">
+                Durasi per Pasien (menit) *
+              </label>
+              <input
+                id="jd-durasi"
+                type="number"
+                min={5}
+                max={240}
+                className="field-input"
+                value={jdDurasi}
+                onChange={(e) => setJdDurasi(Number(e.target.value))}
+                required
+              />
+            </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
             <button type="button" className="btn btn-outline" onClick={() => setModalJadwalOpen(false)}>
               Batal
             </button>
             <button type="submit" className="btn btn-navy" disabled={savingJadwal}>
-              {savingJadwal ? 'Menyimpan...' : 'Simpan Jadwal'}
+              {savingJadwal ? 'Menyimpan...' : editingJadwalId ? 'Simpan Perubahan' : 'Simpan Jadwal'}
             </button>
           </div>
         </form>
