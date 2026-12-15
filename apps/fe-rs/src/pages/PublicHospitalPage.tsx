@@ -10,7 +10,8 @@ import type {
 import { BrandMark } from '../components/common/BrandMark';
 import { ModalDialog } from '../components/common/ModalDialog';
 import { StatePanel } from '../components/common/StatePanel';
-import { ThemeToggle, type ThemeMode } from '../components/common/ThemeToggle';
+import { TableSearch } from '../components/common/TableSearch';
+import { barisCocok } from '../components/common/tableSearchUtils';
 import {
   formatRupiah,
   formatTanggalId,
@@ -24,7 +25,7 @@ import {
 } from '../utils/validators';
 
 interface PublicHospitalPageProps {
-  theme: ThemeMode;
+  theme: string;
   onToggleTheme: () => void;
   isAuthenticated: boolean;
   userRole: string | null;
@@ -33,8 +34,6 @@ interface PublicHospitalPageProps {
 }
 
 export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
-  theme,
-  onToggleTheme,
   isAuthenticated,
   userRole,
   onOpenPortal,
@@ -68,10 +67,12 @@ export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
   const [doctorSearch, setDoctorSearch] = useState('');
   const [doctorUnitFilter, setDoctorUnitFilter] = useState('');
   const [bedKelasFilter, setBedKelasFilter] = useState('');
+  const [bedPubQuery, setBedPubQuery] = useState('');
 
   // Schedule & Online Reservation Form
   const [jadwalUnitFilter, setJadwalUnitFilter] = useState('');
   const [jadwalStafFilter, setJadwalStafFilter] = useState('');
+  const [jadwalPubQuery, setJadwalPubQuery] = useState('');
   const [selectedJadwalId, setSelectedJadwalId] = useState('');
   const [selectedLayananId, setSelectedLayananId] = useState('');
   const [rsvNik, setRsvNik] = useState('');
@@ -300,6 +301,30 @@ export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
     });
   }, [jadwalList, jadwalUnitFilter, jadwalStafFilter]);
 
+  const bedTampil = useMemo(
+    () =>
+      filteredKamar.filter((km) =>
+        barisCocok(
+          { ...km, status_okupansi: Number(km.bed_kosong ?? 0) > 0 ? 'TERSEDIA' : 'PENUH' },
+          bedPubQuery,
+          ['nama_ruangan', 'ruangan_kode', 'nama_gedung', 'nama_kelas', 'status_okupansi']
+        )
+      ),
+    [filteredKamar, bedPubQuery]
+  );
+
+  const jadwalTampil = useMemo(
+    () =>
+      filteredJadwal.filter((jd) =>
+        barisCocok(
+          { ...jd },
+          jadwalPubQuery,
+          ['nama_staf', 'nama_unit', 'nama_ruangan', 'tanggal', 'jam_mulai', 'jam_selesai']
+        )
+      ),
+    [filteredJadwal, jadwalPubQuery]
+  );
+
   const selectedJadwalObj = useMemo(
     () => jadwalList.find((j) => j.jadwal_id === selectedJadwalId) ?? null,
     [jadwalList, selectedJadwalId]
@@ -375,7 +400,6 @@ export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
           </nav>
 
           <div className="header-actions">
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             {isAuthenticated ? (
               <button type="button" className="btn btn-navy header-portal-cta" onClick={onOpenPortal}>
                 {userRole === 'PASIEN' ? 'Buka Portal Pasien' : 'Buka Workspace SIMRS'}
@@ -932,48 +956,66 @@ export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
               <StatePanel kind="empty" title="Tidak ada data bangsal untuk kelas yang dipilih." />
             ) : (
               <div className="surface-card">
-                <div className="table-scroll">
-                  <table className="clinical-table">
-                    <thead>
-                      <tr>
-                        <th>Bangsal / Ruangan</th>
-                        <th>Gedung &amp; Lantai</th>
-                        <th>Kelas Perawatan</th>
-                        <th>Total Bed</th>
-                        <th>Tersedia</th>
-                        <th>Terisi</th>
-                        <th>Status Okupansi</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredKamar.map((km) => {
-                        const kosong = Number(km.bed_kosong ?? 0);
-                        return (
-                          <tr key={`${km.ruangan_id}-${km.kelas_id}`}>
-                            <td>
-                              <strong>{km.nama_ruangan}</strong>
-                              <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{km.ruangan_kode}</div>
-                            </td>
-                            <td>
-                              {km.nama_gedung ?? 'Gedung Utama'} (Lantai {km.lantai})
-                            </td>
-                            <td>{km.nama_kelas}</td>
-                            <td className="tabular-nums">{km.total_bed}</td>
-                            <td className="tabular-nums">
-                              <strong>{kosong}</strong>
-                            </td>
-                            <td className="tabular-nums">{km.bed_terisi}</td>
-                            <td>
-                              <span className={`status-tag ${kosong > 0 ? 'tag-ok' : 'tag-danger'}`}>
-                                {kosong > 0 ? `TERSEDIA ${kosong} BED` : 'PENUH'}
-                              </span>
+                <>
+                  <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                    <TableSearch
+                      value={bedPubQuery}
+                      onChange={setBedPubQuery}
+                      placeholder="Cari bangsal, ruangan, kelas, atau status..."
+                      ariaLabel="Cari ketersediaan kamar rawat inap"
+                    />
+                  </div>
+                  <div className="table-scroll">
+                    <table className="clinical-table">
+                      <thead>
+                        <tr>
+                          <th>Bangsal / Ruangan</th>
+                          <th>Gedung &amp; Lantai</th>
+                          <th>Kelas Perawatan</th>
+                          <th>Total Bed</th>
+                          <th>Tersedia</th>
+                          <th>Terisi</th>
+                          <th>Status Okupansi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bedTampil.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} style={{ textAlign: 'center' }}>
+                              Tidak ada data yang cocok dengan pencarian.
                             </td>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                        ) : (
+                          bedTampil.map((km) => {
+                            const kosong = Number(km.bed_kosong ?? 0);
+                            return (
+                              <tr key={`${km.ruangan_id}-${km.kelas_id}`}>
+                                <td>
+                                  <strong>{km.nama_ruangan}</strong>
+                                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{km.ruangan_kode}</div>
+                                </td>
+                                <td>
+                                  {km.nama_gedung ?? 'Gedung Utama'} (Lantai {km.lantai})
+                                </td>
+                                <td>{km.nama_kelas}</td>
+                                <td className="tabular-nums">{km.total_bed}</td>
+                                <td className="tabular-nums">
+                                  <strong>{kosong}</strong>
+                                </td>
+                                <td className="tabular-nums">{km.bed_terisi}</td>
+                                <td>
+                                  <span className={`status-tag ${kosong > 0 ? 'tag-ok' : 'tag-danger'}`}>
+                                    {kosong > 0 ? `TERSEDIA ${kosong} BED` : 'PENUH'}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               </div>
             )}
           </div>
@@ -1044,63 +1086,81 @@ export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="table-scroll" style={{ maxHeight: '540px', overflowY: 'auto' }}>
-                    <table className="clinical-table">
-                      <thead>
-                        <tr>
-                          <th>Tanggal &amp; Jam</th>
-                          <th>Dokter &amp; Poliklinik</th>
-                          <th>Sisa Kuota</th>
-                          <th>Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredJadwal.map((jd) => {
-                          const isSelected = jd.jadwal_id === selectedJadwalId;
-                          const penuh = Number(jd.sisa_kuota ?? 0) <= 0;
-                          return (
-                            <tr
-                              key={jd.jadwal_id}
-                              style={isSelected ? { background: 'var(--brand-teal-soft)' } : undefined}
-                            >
-                              <td className="tabular-nums">
-                                <strong>{formatTanggalId(String(jd.tanggal))}</strong>
-                                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
-                                  {jd.jam_mulai} s/d {jd.jam_selesai} WIB
-                                </div>
-                              </td>
-                              <td>
-                                <strong>{jd.nama_staf ?? 'Dokter Poliklinik'}</strong>
-                                <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-                                  {jd.nama_unit ?? 'Poliklinik'} {jd.nama_ruangan ? `• ${jd.nama_ruangan}` : ''}
-                                </div>
-                              </td>
-                              <td className="tabular-nums">
-                                <span className={`status-tag ${penuh ? 'tag-danger' : 'tag-ok'}`}>
-                                  {penuh ? 'KUOTA PENUH' : `${jd.sisa_kuota}/${jd.kuota_maks} Tersedia`}
-                                </span>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm ${isSelected ? 'btn-teal' : 'btn-outline'}`}
-                                  disabled={penuh}
-                                  onClick={() => {
-                                    setSelectedJadwalId(jd.jadwal_id);
-                                    const matchSvc =
-                                      layananList.find((l) => l.unit_id === jd.unit_id) ?? layananList[0];
-                                    if (matchSvc) setSelectedLayananId(matchSvc.layanan_id);
-                                  }}
-                                >
-                                  {isSelected ? 'Terpilih' : 'Pilih Sesi'}
-                                </button>
+                  <>
+                    <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                      <TableSearch
+                        value={jadwalPubQuery}
+                        onChange={setJadwalPubQuery}
+                        placeholder="Cari dokter, poliklinik, ruangan, tanggal, atau jam..."
+                        ariaLabel="Cari jadwal sesi praktik"
+                      />
+                    </div>
+                    <div className="table-scroll" style={{ maxHeight: '540px', overflowY: 'auto' }}>
+                      <table className="clinical-table">
+                        <thead>
+                          <tr>
+                            <th>Tanggal &amp; Jam</th>
+                            <th>Dokter &amp; Poliklinik</th>
+                            <th>Sisa Kuota</th>
+                            <th>Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {jadwalTampil.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} style={{ textAlign: 'center' }}>
+                                Tidak ada data yang cocok dengan pencarian.
                               </td>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                          ) : (
+                            jadwalTampil.map((jd) => {
+                              const isSelected = jd.jadwal_id === selectedJadwalId;
+                              const penuh = Number(jd.sisa_kuota ?? 0) <= 0;
+                              return (
+                                <tr
+                                  key={jd.jadwal_id}
+                                  style={isSelected ? { background: 'var(--brand-teal-soft)' } : undefined}
+                                >
+                                  <td className="tabular-nums">
+                                    <strong>{formatTanggalId(String(jd.tanggal))}</strong>
+                                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                                      {jd.jam_mulai} s/d {jd.jam_selesai} WIB
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <strong>{jd.nama_staf ?? 'Dokter Poliklinik'}</strong>
+                                    <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                                      {jd.nama_unit ?? 'Poliklinik'} {jd.nama_ruangan ? `• ${jd.nama_ruangan}` : ''}
+                                    </div>
+                                  </td>
+                                  <td className="tabular-nums">
+                                    <span className={`status-tag ${penuh ? 'tag-danger' : 'tag-ok'}`}>
+                                      {penuh ? 'KUOTA PENUH' : `${jd.sisa_kuota}/${jd.kuota_maks} Tersedia`}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className={`btn btn-sm ${isSelected ? 'btn-teal' : 'btn-outline'}`}
+                                      disabled={penuh}
+                                      onClick={() => {
+                                        setSelectedJadwalId(jd.jadwal_id);
+                                        const matchSvc =
+                                          layananList.find((l) => l.unit_id === jd.unit_id) ?? layananList[0];
+                                        if (matchSvc) setSelectedLayananId(matchSvc.layanan_id);
+                                      }}
+                                    >
+                                      {isSelected ? 'Terpilih' : 'Pilih Sesi'}
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -1184,11 +1244,11 @@ export const PublicHospitalPage: React.FC<PublicHospitalPageProps> = ({
                           required
                         />
                         <button type="button" className="btn btn-outline btn-sm" onClick={handleCekNikReservasi}>
-                          Isi Otomatis
+                          Temukan Data
                         </button>
                       </div>
                       <span className="field-hint">
-                        Klik Isi Otomatis bila pernah berobat sebelumnya.
+                        Klik Temukan Data bila pernah berobat sebelumnya.
                       </span>
                     </div>
 
