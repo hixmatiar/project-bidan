@@ -453,9 +453,13 @@ export class ReservasiRepository {
       `SELECT TOP (@limit) j.jadwal_id, j.staf_id, j.unit_id, j.ruangan_id, j.tanggal,
               CONVERT(VARCHAR(5), j.jam_mulai, 108) AS jam_mulai,
               CONVERT(VARCHAR(5), j.jam_selesai, 108) AS jam_selesai,
-              j.kuota_maks, j.durasi_per_pasien, j.aktif
+              j.kuota_maks, j.durasi_per_pasien, j.aktif,
+              s.nama AS staf_nama, u.nama AS unit_nama, r.nama AS ruangan_nama
          FROM [Jadwal_Praktik] j
-        WHERE j.aktif = 1 AND (@tanggal IS NULL OR CAST(j.tanggal AS VARCHAR(10)) = @tanggal)
+         LEFT JOIN [Staf] s ON s.staf_id = j.staf_id
+         LEFT JOIN [Unit_Pelayanan] u ON u.unit_id = j.unit_id
+         LEFT JOIN [Ruangan] r ON r.ruangan_id = j.ruangan_id
+        WHERE (@tanggal IS NULL OR CAST(j.tanggal AS VARCHAR(10)) = @tanggal)
         ORDER BY j.tanggal ASC, j.jam_mulai ASC`,
       { limit, tanggal }
     );

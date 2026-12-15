@@ -41,6 +41,13 @@ describe('ReservasiService', () => {
     service = buatService(repo);
   });
 
+  test('listJadwal meneruskan limit dan tanggal ke repository', () => {
+    service.listJadwal({ limit: 25, tanggal: '2026-12-15' });
+
+    expect(repo.listJadwal).toHaveBeenCalledWith(25, '2026-12-15');
+    expect(repo.listJadwal).toHaveBeenCalledTimes(1);
+  });
+
   test('list membatasi limit maksimal 200', () => {
     service.list({ limit: 9999, tanggal: '2026-11-20' });
 
