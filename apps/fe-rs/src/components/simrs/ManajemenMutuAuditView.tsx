@@ -6,6 +6,8 @@ import { AddressInput, EMPTY_ADDRESS, type StructuredAddressValue } from '../com
 import { ModalDialog } from '../common/ModalDialog';
 import { PaginationBar } from '../common/PaginationBar';
 import { StatePanel } from '../common/StatePanel';
+import { TableSearch } from '../common/TableSearch';
+import { barisCocok } from '../common/tableSearchUtils';
 import { getRolePermissions } from '../../utils/rbac';
 import {
   formatRupiah,
@@ -80,6 +82,7 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
 
   // Subtab 2: Master Poli/Unit, Ruangan & Jenis Layanan
   const [layananRows, setLayananRows] = useState<Record<string, unknown>[]>([]);
+  const [ruanganQuery, setRuanganQuery] = useState('');
   const [unitQuery, setUnitQuery] = useState('');
   const [layananQuery, setLayananQuery] = useState('');
   const [fasLoading, setFasLoading] = useState(false);
@@ -122,7 +125,9 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
   const [asetMeta, setAsetMeta] = useState<PaginationMeta | null>(null);
   const [asetPage, setAsetPage] = useState(1);
   const [asetPerPage, setAsetPerPage] = useState(10);
+  const [asetQuery, setAsetQuery] = useState('');
   const [insidenRows, setInsidenRows] = useState<Record<string, unknown>[]>([]);
+  const [insidenQuery, setInsidenQuery] = useState('');
   const [mutuLoading, setMutuLoading] = useState(false);
   const [mutuError, setMutuError] = useState<string | null>(null);
 
@@ -225,10 +230,18 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
     setMutuLoading(true);
     setMutuError(null);
     try {
-      const inRes = await simrsApi.listInsiden({ page: 1, limit: 25 });
+      const inRes = await simrsApi.listInsiden({
+        page: 1,
+        limit: 25,
+        ...(insidenQuery.trim() ? { q: insidenQuery.trim() } : {})
+      });
       setInsidenRows(inRes.data.data ?? []);
       if (isAdmin) {
-        const asRes = await simrsApi.listAset({ page: asetPage, limit: asetPerPage });
+        const asRes = await simrsApi.listAset({
+          page: asetPage,
+          limit: asetPerPage,
+          ...(asetQuery.trim() ? { q: asetQuery.trim() } : {})
+        });
         setAsetRows(asRes.data.data ?? []);
         setAsetMeta(asRes.data.meta ?? null);
       }
@@ -237,7 +250,7 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
     } finally {
       setMutuLoading(false);
     }
-  }, [isAdmin, asetPage, asetPerPage]);
+  }, [isAdmin, asetPage, asetPerPage, asetQuery, insidenQuery]);
 
   const loadAuditDanLaporan = useCallback(async () => {
     if (!isAdmin) return;
@@ -660,6 +673,10 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
     }
   };
 
+  const ruanganTampil = rooms.filter((r) =>
+    barisCocok({ ...r }, ruanganQuery, ['kode', 'nama', 'jenis', 'lantai', 'status'])
+  );
+
   return (
     <div>
       <div className="simrs-subtabs" role="tablist" aria-label="Submodul manajemen, mutu, dan audit">
@@ -974,36 +991,54 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
                 <StatePanel kind="loading" title="Memuat master fasilitas rumah sakit..." />
               </div>
             ) : (
-              <div className="table-scroll">
-                <table className="clinical-table">
-                  <thead>
-                    <tr>
-                      <th>Kode</th>
-                      <th>Nama Ruangan</th>
-                      <th>Kategori</th>
-                      <th>Lantai</th>
-                      <th>Kapasitas</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rooms.map((r) => (
-                      <tr key={r.ruangan_id}>
-                        <td>
-                          <strong>{r.kode}</strong>
-                        </td>
-                        <td>{r.nama}</td>
-                        <td>{r.jenis}</td>
-                        <td className="tabular-nums">Lantai {r.lantai ?? 1}</td>
-                        <td className="tabular-nums">{r.kapasitas}</td>
-                        <td>
-                          <span className="status-tag tag-ok">{r.status}</span>
-                        </td>
+              <>
+                <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                  <TableSearch
+                    value={ruanganQuery}
+                    onChange={setRuanganQuery}
+                    placeholder="Cari kode, nama ruangan, kategori, lantai, atau status..."
+                    ariaLabel="Cari ruangan rumah sakit"
+                  />
+                </div>
+                <div className="table-scroll">
+                  <table className="clinical-table">
+                    <thead>
+                      <tr>
+                        <th>Kode</th>
+                        <th>Nama Ruangan</th>
+                        <th>Kategori</th>
+                        <th>Lantai</th>
+                        <th>Kapasitas</th>
+                        <th>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {ruanganTampil.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center' }}>
+                            Tidak ada data yang cocok dengan pencarian.
+                          </td>
+                        </tr>
+                      ) : (
+                        ruanganTampil.map((r) => (
+                          <tr key={r.ruangan_id}>
+                            <td>
+                              <strong>{r.kode}</strong>
+                            </td>
+                            <td>{r.nama}</td>
+                            <td>{r.jenis}</td>
+                            <td className="tabular-nums">Lantai {r.lantai ?? 1}</td>
+                            <td className="tabular-nums">{r.kapasitas}</td>
+                            <td>
+                              <span className="status-tag tag-ok">{r.status}</span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
@@ -1116,14 +1151,31 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
                       Daftarkan Aset Medis
                     </button>
                   </div>
+                  <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                    <TableSearch
+                      value={asetQuery}
+                      onChange={(v) => {
+                        setAsetQuery(v);
+                        setAsetPage(1);
+                      }}
+                      placeholder="Cari kode, nama peralatan, ruangan, atau status..."
+                      ariaLabel="Cari aset alat medis"
+                    />
+                  </div>
                   {asetRows.length === 0 ? (
                     <div className="surface-card-body">
-                      <StatePanel kind="empty" title="Belum ada aset alat medis terdaftar." />
+                      <StatePanel
+                        kind="empty"
+                        title={
+                          asetQuery.trim()
+                            ? 'Tidak ada data yang cocok dengan pencarian.'
+                            : 'Belum ada aset alat medis terdaftar.'
+                        }
+                      />
                     </div>
                   ) : (
-                    <>
-                      <div className="table-scroll">
-                        <table className="clinical-table">
+                    <div className="table-scroll">
+                      <table className="clinical-table">
                           <thead>
                             <tr>
                               <th>Kode Aset</th>
@@ -1154,22 +1206,21 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
                                 </td>
                               </tr>
                             ))}
-                          </tbody>
-                        </table>
-                      </div>
-                      <PaginationBar
-                        meta={asetMeta}
-                        page={asetPage}
-                        perPage={asetPerPage}
-                        rowCount={asetRows.length}
-                        onPageChange={setAsetPage}
-                        onPerPageChange={(n) => {
-                          setAsetPerPage(n);
-                          setAsetPage(1);
-                        }}
-                      />
-                    </>
+                        </tbody>
+                      </table>
+                    </div>
                   )}
+                  <PaginationBar
+                    meta={asetMeta}
+                    page={asetPage}
+                    perPage={asetPerPage}
+                    rowCount={asetRows.length}
+                    onPageChange={setAsetPage}
+                    onPerPageChange={(n) => {
+                      setAsetPerPage(n);
+                      setAsetPage(1);
+                    }}
+                  />
                 </div>
               )}
 
@@ -1180,9 +1231,24 @@ export const ManajemenMutuAuditView: React.FC<ManajemenMutuAuditViewProps> = ({ 
                     Laporkan Insiden Baru
                   </button>
                 </div>
+                <div style={{ padding: '0.75rem 1.25rem 0' }}>
+                  <TableSearch
+                    value={insidenQuery}
+                    onChange={setInsidenQuery}
+                    placeholder="Cari unit, jenis, kronologi, atau status..."
+                    ariaLabel="Cari laporan insiden"
+                  />
+                </div>
                 {insidenRows.length === 0 ? (
                   <div className="surface-card-body">
-                    <StatePanel kind="empty" title="Tidak ada laporan insiden keselamatan pasien (Zero Incident)." />
+                    <StatePanel
+                      kind="empty"
+                      title={
+                        insidenQuery.trim()
+                          ? 'Tidak ada laporan insiden yang cocok dengan pencarian.'
+                          : 'Tidak ada laporan insiden keselamatan pasien (Zero Incident).'
+                      }
+                    />
                   </div>
                 ) : (
                   <div className="table-scroll">
