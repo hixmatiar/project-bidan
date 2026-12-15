@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { authApi } from '../api/endpoints';
 import { BrandMark } from '../components/common/BrandMark';
-import { ThemeToggle, type ThemeMode } from '../components/common/ThemeToggle';
 import { AdmisiPasienView } from '../components/simrs/AdmisiPasienView';
 import { FarmasiKeuanganView } from '../components/simrs/FarmasiKeuanganView';
 import { IgdRanapOperasiView } from '../components/simrs/IgdRanapOperasiView';
@@ -11,18 +10,13 @@ import { RingkasanRsView } from '../components/simrs/RingkasanRsView';
 import { getRolePermissions, type ModuleKey } from '../utils/rbac';
 
 interface DashboardPageProps {
-  theme: ThemeMode;
+  theme: string;
   onToggleTheme: () => void;
   onBackToPublic: () => void;
   onLogout: () => void;
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({
-  theme,
-  onToggleTheme,
-  onBackToPublic,
-  onLogout
-}) => {
+export const DashboardPage: React.FC<DashboardPageProps> = ({ onBackToPublic, onLogout }) => {
   const [activeModule, setActiveModule] = useState<ModuleKey>('ringkasan');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -71,14 +65,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             ? 'Ringkasan Tugas Perawat'
             : effectiveProfile === 'STAFF:RESEPSIONIS'
               ? 'Ringkasan Loket & Kasir'
-              : 'Pusat Komando RS',
+              : 'Pusat Control',
       subtitle: 'Indikator Okupansi & Aktivitas Pelayanan Live'
     },
     admisi: {
       group: 'OPERASIONAL & PELAYANAN',
       label: perms.canWalkInPasien ? 'Admisi & Rawat Jalan' : 'Antrean & Jadwal Poli',
       subtitle: perms.canWalkInPasien
-        ? 'Master Pasien, Antrean & Jadwal Poliklinik'
+        ? 'Pasien, Antrean & Jadwal Poliklinik'
         : 'Pemanggilan Antrean & Jadwal Praktik Poliklinik'
     },
     'igd-ranap': {
@@ -202,11 +196,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
             <button
               type="button"
-              className="btn btn-outline btn-sm mobile-nav-btn"
-              onClick={() => setSidebarOpen((v) => !v)}
+              className="mobile-nav-btn"
+              aria-label="Buka menu navigasi"
               aria-expanded={sidebarOpen}
+              onClick={() => setSidebarOpen((v) => !v)}
             >
-              Modul
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
             </button>
             <div>
               <h1 style={{ fontSize: '1.35rem' }}>{currentItem.label}</h1>
@@ -216,7 +224,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <span className="status-tag tag-info">{effectiveProfile}</span>
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
           </div>
         </header>
 
