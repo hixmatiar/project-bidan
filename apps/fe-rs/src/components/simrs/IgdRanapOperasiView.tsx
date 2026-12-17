@@ -48,9 +48,13 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
   const [kjPage, setKjPage] = useState(1);
   const [kjPerPage, setKjPerPage] = useState(10);
   const [kjJenis, setKjJenis] = useState<'' | 'IGD' | 'RAWAT_INAP' | 'RAWAT_JALAN'>('');
+  const [kjStatus, setKjStatus] = useState<'' | 'AKTIF' | 'MENUNGGU' | 'SELESAI' | 'BATAL'>('');
   const [kjQuery, setKjQuery] = useState('');
   const [kjLoading, setKjLoading] = useState(false);
   const [kjError, setKjError] = useState<string | null>(null);
+  const [cancelKjTarget, setCancelKjTarget] = useState<Record<string, unknown> | null>(null);
+  const [cancelKjAlasan, setCancelKjAlasan] = useState('');
+  const [cancelingKj, setCancelingKj] = useState(false);
 
   // Triase Modal
   const [triaseTarget, setTriaseTarget] = useState<Record<string, unknown> | null>(null);
@@ -153,6 +157,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
         page: kjPage,
         limit: kjPerPage,
         ...(kjJenis ? { jenis_kunjungan: kjJenis } : {}),
+        ...(kjStatus ? { status: kjStatus } : {}),
         ...(kjQuery.trim() ? { q: kjQuery.trim() } : {})
       });
       const igdPromise = isKlinis ? simrsApi.listIgdAntrean() : Promise.resolve(null);
@@ -167,7 +172,31 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
     } finally {
       setKjLoading(false);
     }
-  }, [kjPage, kjPerPage, kjJenis, kjQuery, isKlinis]);
+  }, [kjPage, kjPerPage, kjJenis, kjStatus, kjQuery, isKlinis]);
+
+  const handleConfirmCancelKunjungan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelKjTarget) return;
+    setCancelingKj(true);
+    setFeedback(null);
+    try {
+      await simrsApi.batalkanKunjungan(
+        String(cancelKjTarget.kunjungan_id),
+        cancelKjAlasan.trim() || undefined
+      );
+      setFeedback({
+        type: 'ok',
+        text: `Kunjungan ${String(cancelKjTarget.nama_pasien ?? '')} (${String(cancelKjTarget.no_rm ?? '')}) berhasil dibatalkan.`
+      });
+      setCancelKjTarget(null);
+      setCancelKjAlasan('');
+      await Promise.all([loadIgdAndVisits(), loadRefs()]);
+    } catch (err) {
+      setFeedback({ type: 'err', text: pesanErrorApi(err, 'Gagal membatalkan kunjungan.') });
+    } finally {
+      setCancelingKj(false);
+    }
+  };
 
   const loadRanapBeds = useCallback(async () => {
     setRanapLoading(true);
@@ -543,6 +572,22 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                   <option value="RAWAT_INAP">Rawat Inap</option>
                   <option value="RAWAT_JALAN">Rawat Jalan</option>
                 </select>
+                <select
+                  aria-label="Filter status kunjungan"
+                  className="field-select"
+                  style={{ width: 'auto', minHeight: '40px' }}
+                  value={kjStatus}
+                  onChange={(e) => {
+                    setKjStatus(e.target.value as '' | 'AKTIF' | 'MENUNGGU' | 'SELESAI' | 'BATAL');
+                    setKjPage(1);
+                  }}
+                >
+                  <option value="">Semua Status</option>
+                  <option value="AKTIF">AKTIF</option>
+                  <option value="MENUNGGU">MENUNGGU</option>
+                  <option value="SELESAI">SELESAI</option>
+                  <option value="BATAL">BATAL</option>
+                </select>
                 <input
                   type="text"
                   aria-label="Cari kunjungan pasien"
@@ -600,7 +645,17 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                             <span>{String(k.nama_unit ?? '')}</span>
                           </td>
                           <td>
-                            <span className={`status-tag ${k.status === 'SELESAI' ? 'tag-ok' : 'tag-neutral'}`}>
+                            <span
+                              className={`status-tag ${
+                                k.status === 'SELESAI'
+                                  ? 'tag-ok'
+                                  : k.status === 'BATAL'
+                                    ? 'tag-danger'
+                                    : k.status === 'AKTIF'
+                                      ? 'tag-info'
+                                      : 'tag-neutral'
+                              }`}
+                            >
                               {String(k.status ?? '')}
                             </span>
                             {Boolean(k.no_bed) && (
@@ -611,7 +666,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                           </td>
                           <td>
                             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                              {isKlinis && k.status !== 'SELESAI' && (
+                              {isKlinis && k.status !== 'SELESAI' && k.status !== 'BATAL' && (
                                 <button
                                   type="button"
                                   className="btn btn-outline btn-sm"
@@ -623,7 +678,7 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                                   Catat Triase
                                 </button>
                               )}
-                              {canAdmisiBed && !k.rawat_inap_id && k.status !== 'SELESAI' && (
+                              {canAdmisiBed && !k.rawat_inap_id && k.status !== 'SELESAI' && k.status !== 'BATAL' && (
                                 <button
                                   type="button"
                                   className="btn btn-teal btn-sm"
@@ -633,6 +688,19 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
                                   }}
                                 >
                                   Masuk Ranap
+                                </button>
+                              )}
+                              {perms.canCancelKunjungan && k.status !== 'SELESAI' && k.status !== 'BATAL' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  style={{ color: '#b91c1c', borderColor: 'rgba(185,28,28,0.35)' }}
+                                  onClick={() => {
+                                    setCancelKjTarget(k);
+                                    setCancelKjAlasan('');
+                                  }}
+                                >
+                                  Batalkan
                                 </button>
                               )}
                             </div>
@@ -1636,6 +1704,60 @@ export const IgdRanapOperasiView: React.FC<IgdRanapOperasiViewProps> = ({ effect
             <button type="submit" className="btn btn-navy">
               Berangkatkan Ambulans
             </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={cancelKjTarget !== null}
+        title="Konfirmasi Pembatalan Kunjungan"
+        onClose={() => {
+          if (!cancelingKj) setCancelKjTarget(null);
+        }}
+      >
+        <form onSubmit={handleConfirmCancelKunjungan}>
+          <div style={{ display: 'grid', gap: '0.85rem' }}>
+            <p style={{ margin: 0, lineHeight: 1.55 }}>
+              Anda akan membatalkan kunjungan <strong>{String(cancelKjTarget?.jenis_kunjungan ?? '')}</strong> untuk
+              pasien <strong>{String(cancelKjTarget?.nama_pasien ?? '-')}</strong> (No. RM:{' '}
+              {String(cancelKjTarget?.no_rm ?? '-')}).
+            </p>
+            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+              Status kunjungan dan tagihan belum lunas akan diubah menjadi <strong>BATAL</strong>, serta tempat tidur
+              rawat inap (jika ada) otomatis dibebaskan kembali.
+            </p>
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <label className="field-label" htmlFor="batal-kj-alasan">
+                Alasan Pembatalan (Opsional)
+              </label>
+              <input
+                id="batal-kj-alasan"
+                type="text"
+                className="field-input"
+                maxLength={255}
+                placeholder="Contoh: Pasien membatalkan pemeriksaan / salah input poli"
+                value={cancelKjAlasan}
+                onChange={(e) => setCancelKjAlasan(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={cancelingKj}
+                onClick={() => setCancelKjTarget(null)}
+              >
+                Tutup
+              </button>
+              <button
+                type="submit"
+                className="btn btn-navy"
+                style={{ background: '#b91c1c', borderColor: '#b91c1c' }}
+                disabled={cancelingKj}
+              >
+                {cancelingKj ? 'Membatalkan...' : 'Ya, Batalkan Kunjungan'}
+              </button>
+            </div>
           </div>
         </form>
       </ModalDialog>

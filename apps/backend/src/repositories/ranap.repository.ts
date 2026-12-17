@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import ApiError from '../errors/ApiError';
 import db from '../db/pool';
 
 export interface OperasiBaru {
@@ -459,6 +461,166 @@ export class RanapRepository {
       }
     );
     return res.recordset[0] ?? {};
+  }
+
+  async batalkanKunjungan(
+    kunjunganId: string,
+    opts?: { alasan?: string; stafId?: string | null; akunId?: string | null; userRef?: string }
+  ): Promise<Record<string, unknown>> {
+    return db.transaction(async (tx) => {
+      const kRes = await db.queryInTx<{
+        kunjungan_id: string;
+        pasien_id: string;
+        reservasi_id: string | null;
+        status: string;
+      }>(
+        tx,
+        `SELECT TOP 1 kunjungan_id, pasien_id, reservasi_id, status
+           FROM [Kunjungan] WITH (UPDLOCK, HOLDLOCK)
+          WHERE kunjungan_id = @id`,
+        { id: kunjunganId }
+      );
+      const current = kRes.recordset[0];
+      if (!current) {
+        throw ApiError.notFound('Kunjungan tidak ditemukan');
+      }
+      if (current.status === 'BATAL') {
+        throw ApiError.conflict('Kunjungan ini sudah dibatalkan sebelumnya.');
+      }
+      if (current.status === 'SELESAI') {
+        throw ApiError.conflict('Kunjungan yang sudah selesai tidak dapat dibatalkan.');
+      }
+
+      const paidRes = await db.queryInTx<{ cnt: number }>(
+        tx,
+        `SELECT COUNT(*) AS cnt
+           FROM [Tagihan]
+          WHERE kunjungan_id = @id
+            AND (total_dibayar > 0 OR status = 'LUNAS')`,
+        { id: kunjunganId }
+      );
+      if (Number(paidRes.recordset[0]?.cnt ?? 0) > 0) {
+        throw ApiError.conflict('Kunjungan dengan tagihan yang sudah dibayar tidak dapat dibatalkan.');
+      }
+
+      // Bebaskan tempat tidur jika ada rawat inap aktif
+      const ranapRes = await db.queryInTx<{ rawat_inap_id: string; bed_id: string }>(
+        tx,
+        `SELECT rawat_inap_id, bed_id
+           FROM [Rawat_Inap]
+          WHERE kunjungan_id = @id
+            AND tgl_keluar IS NULL`,
+        { id: kunjunganId }
+      );
+      for (const ri of ranapRes.recordset) {
+        await db.queryInTx(
+          tx,
+          `UPDATE [Rawat_Inap]
+              SET tgl_keluar = SYSDATETIME(),
+                  cara_keluar = 'BATAL'
+            WHERE rawat_inap_id = @riId`,
+          { riId: ri.rawat_inap_id }
+        );
+        await db.queryInTx(
+          tx,
+          `UPDATE [Tempat_Tidur]
+              SET status = 'KOSONG'
+            WHERE bed_id = @bedId`,
+          { bedId: ri.bed_id }
+        );
+      }
+
+      // Batalkan tagihan yang belum dibayar
+      await db.queryInTx(
+        tx,
+        `UPDATE [Tagihan]
+            SET status = 'BATAL'
+          WHERE kunjungan_id = @id
+            AND total_dibayar = 0
+            AND status <> 'BATAL'`,
+        { id: kunjunganId }
+      );
+
+      // Sinkronkan reservasi terkait bila masih aktif
+      if (current.reservasi_id) {
+        const rsvRes = await db.queryInTx<{
+          reservasi_id: string;
+          jadwal_id: string;
+          status: string;
+          tanggal_antrean: string | null;
+        }>(
+          tx,
+          `SELECT TOP 1 reservasi_id, jadwal_id, status,
+                  CONVERT(VARCHAR(10), tanggal_antrean, 23) AS tanggal_antrean
+             FROM [Reservasi]
+            WHERE reservasi_id = @rid`,
+          { rid: current.reservasi_id }
+        );
+        const rsv = rsvRes.recordset[0];
+        if (rsv && rsv.status !== 'BATAL' && rsv.status !== 'SELESAI') {
+          await db.queryInTx(
+            tx,
+            `UPDATE [Reservasi]
+                SET status = 'BATAL',
+                    alasan_batal = COALESCE(@alasan, alasan_batal),
+                    dibatalkan_oleh = COALESCE(@stafId, dibatalkan_oleh),
+                    dibatalkan_at = SYSDATETIME(),
+                    updated_at = SYSDATETIME()
+              WHERE reservasi_id = @rid`,
+            {
+              rid: rsv.reservasi_id,
+              alasan: opts?.alasan ?? 'Dibatalkan melalui pembatalan kunjungan admin',
+              stafId: opts?.stafId ?? null
+            }
+          );
+          await db.queryInTx(
+            tx,
+            `INSERT INTO [Reservasi_Riwayat]
+               (riwayat_id, reservasi_id, pasien_id, aksi, jadwal_lama_id, jadwal_baru_id,
+                tanggal_lama, tanggal_baru, status_lama, status_baru, alasan, staf_id, waktu)
+             VALUES
+               (@rwid, @rid, @pid, 'DIBATALKAN', @jid, NULL,
+                CAST(@tgl AS DATE), NULL, @slama, 'BATAL', @alasan, @stafId, SYSDATETIME())`,
+            {
+              rwid: randomUUID().toUpperCase(),
+              rid: rsv.reservasi_id,
+              pid: current.pasien_id,
+              jid: rsv.jadwal_id,
+              tgl: rsv.tanggal_antrean ?? null,
+              slama: rsv.status,
+              alasan: opts?.alasan ?? 'Dibatalkan melalui pembatalan kunjungan admin',
+              stafId: opts?.stafId ?? null
+            }
+          );
+        }
+      }
+
+      const updated = await db.queryInTx<Record<string, unknown>>(
+        tx,
+        `UPDATE [Kunjungan]
+            SET status = 'BATAL',
+                cara_keluar = 'BATAL',
+                tgl_keluar = ISNULL(tgl_keluar, CAST(SWITCHOFFSET(SYSDATETIMEOFFSET(), '+07:00') AS DATE))
+          OUTPUT INSERTED.*
+          WHERE kunjungan_id = @id`,
+        { id: kunjunganId }
+      );
+
+      await db.queryInTx(
+        tx,
+        `INSERT INTO [Audit_Log] ([akun_id], [aksi], [tabel], [id_baris], [nilai_lama], [nilai_baru], [ip_address], [waktu], [user_ref], [keterangan])
+         VALUES (@akunId, 'BATAL_KUNJUNGAN', 'Kunjungan', @idBaris, N'[]', N'[]',
+                 COALESCE(CONVERT(VARCHAR(45), CONNECTIONPROPERTY('client_net_address')), ''), SYSDATETIME(), @userRef, @ket)`,
+        {
+          akunId: opts?.akunId ?? null,
+          idBaris: kunjunganId,
+          userRef: opts?.userRef ?? 'ADMIN',
+          ket: opts?.alasan ? `Batal kunjungan: ${opts.alasan}` : 'Pembatalan kunjungan oleh admin/loket'
+        }
+      );
+
+      return updated.recordset[0] ?? { kunjungan_id: kunjunganId, status: 'BATAL' };
+    });
   }
 }
 

@@ -24,6 +24,7 @@ export interface RolePermissions {
   canEditPasien: boolean;
   canManageJadwal: boolean;
   canUpdateAntreanStatus: boolean;
+  canCancelReservasi: boolean;
   // IGD, Ranap, OK & Ambulans
   igdRanapSubtabs: Array<'igd' | 'ranap' | 'operasi' | 'ambulans'>;
   canViewTriaseQueue: boolean;
@@ -36,6 +37,7 @@ export interface RolePermissions {
   canUpdateOperasi: boolean;
   canManageAmbulans: boolean;
   canDispatchAmbulans: boolean;
+  canCancelKunjungan: boolean;
   // Klinis & Penunjang
   klinisSubtabs: Array<'rme' | 'penunjang'>;
   canWriteSoap: boolean;
@@ -69,6 +71,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canEditPasien: true,
         canManageJadwal: true,
         canUpdateAntreanStatus: true,
+        canCancelReservasi: true,
         igdRanapSubtabs: ['igd', 'ranap', 'operasi', 'ambulans'],
         canViewTriaseQueue: true,
         canInputTriase: true,
@@ -80,6 +83,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canUpdateOperasi: true,
         canManageAmbulans: true,
         canDispatchAmbulans: true,
+        canCancelKunjungan: true,
         klinisSubtabs: ['rme', 'penunjang'],
         canWriteSoap: true,
         canOrderPenunjang: true,
@@ -108,6 +112,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canEditPasien: true,
         canManageJadwal: true,
         canUpdateAntreanStatus: true,
+        canCancelReservasi: true,
         igdRanapSubtabs: ['igd', 'ranap', 'operasi', 'ambulans'],
         canViewTriaseQueue: false,
         canInputTriase: false,
@@ -119,6 +124,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canUpdateOperasi: false,
         canManageAmbulans: true,
         canDispatchAmbulans: true,
+        canCancelKunjungan: true,
         klinisSubtabs: [],
         canWriteSoap: false,
         canOrderPenunjang: false,
@@ -147,6 +153,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canEditPasien: false,
         canManageJadwal: false,
         canUpdateAntreanStatus: true,
+        canCancelReservasi: false,
         igdRanapSubtabs: ['igd', 'ranap', 'operasi'],
         canViewTriaseQueue: true,
         canInputTriase: true,
@@ -158,6 +165,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canUpdateOperasi: true,
         canManageAmbulans: false,
         canDispatchAmbulans: false,
+        canCancelKunjungan: false,
         klinisSubtabs: ['rme', 'penunjang'],
         canWriteSoap: true,
         canOrderPenunjang: true,
@@ -186,6 +194,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canEditPasien: false,
         canManageJadwal: false,
         canUpdateAntreanStatus: true,
+        canCancelReservasi: false,
         igdRanapSubtabs: ['igd', 'ranap', 'operasi'],
         canViewTriaseQueue: true,
         canInputTriase: true,
@@ -197,6 +206,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canUpdateOperasi: true,
         canManageAmbulans: false,
         canDispatchAmbulans: false,
+        canCancelKunjungan: false,
         klinisSubtabs: ['rme', 'penunjang'],
         canWriteSoap: true,
         canOrderPenunjang: false,
@@ -226,6 +236,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canEditPasien: true,
         canManageJadwal: false,
         canUpdateAntreanStatus: true,
+        canCancelReservasi: true,
         igdRanapSubtabs: ['igd', 'ranap', 'ambulans'],
         canViewTriaseQueue: false,
         canInputTriase: false,
@@ -237,6 +248,7 @@ export function getRolePermissions(profile: EffectiveProfile): RolePermissions {
         canUpdateOperasi: false,
         canManageAmbulans: false,
         canDispatchAmbulans: true,
+        canCancelKunjungan: true,
         klinisSubtabs: [],
         canWriteSoap: false,
         canOrderPenunjang: false,

@@ -90,6 +90,10 @@ export const admisiRsSchema = z.object({
   bed_id: uuidSchema.optional()
 });
 
+export const batalKunjunganSchema = z.object({
+  alasan: z.string().trim().max(255).optional()
+});
+
 export type RanapListInput = z.infer<typeof ranapListSchema>;
 export type AdmisiBody = z.infer<typeof admisiSchema>;
 export type PindahBody = z.infer<typeof pindahSchema>;
@@ -103,3 +107,4 @@ export type PerjalananBody = z.infer<typeof perjalananSchema>;
 export type BedStatusBody = z.infer<typeof bedStatusSchema>;
 export type KunjunganListInput = z.infer<typeof kunjunganListSchema>;
 export type AdmisiRsBody = z.infer<typeof admisiRsSchema>;
+export type BatalKunjunganBody = z.infer<typeof batalKunjunganSchema>;

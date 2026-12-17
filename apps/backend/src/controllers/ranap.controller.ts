@@ -5,6 +5,7 @@ import type {
   AdmisiBody,
   AdmisiRsBody,
   AmbulansBody,
+  BatalKunjunganBody,
   BedStatusBody,
   KunjunganListInput,
   OperasiBody,
@@ -112,11 +113,18 @@ export const createAdmisiRs = asyncHandler(async (req, res) => {
   return respond.created(res, await service.createAdmisiRs(body, req.auth?.stafId ?? null));
 });
 
+export const batalKunjungan = asyncHandler(async (req, res) => {
+  const { id } = req.validated?.params as { id: string };
+  const body = (req.validated?.body ?? {}) as BatalKunjunganBody;
+  return respond.ok(res, await service.batalkanKunjungan(id, body, req.auth));
+});
+
 export default {
   listTempatTidur,
   updateBedStatus,
   listKunjungan,
   createAdmisiRs,
+  batalKunjungan,
   admisi,
   pindah,
   pulang,

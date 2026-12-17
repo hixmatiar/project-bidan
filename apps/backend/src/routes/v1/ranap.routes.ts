@@ -9,6 +9,7 @@ import {
   admisiRsSchema,
   admisiSchema,
   ambulansSchema,
+  batalKunjunganSchema,
   bedStatusSchema,
   kunjunganListSchema,
   operasiSchema,
@@ -22,6 +23,7 @@ import {
 } from '../../validation/ranap';
 import {
   admisi,
+  batalKunjungan,
   createAdmisiRs,
   createAmbulans,
   createOperasi,
@@ -301,6 +303,21 @@ defineRoute(
   requireProfiles(...SEMUA_STAF),
   validate({ body: admisiRsSchema }),
   createAdmisiRs
+);
+
+defineRoute(
+  router,
+  {
+    method: 'patch',
+    path: '/kunjungan/:id/batal',
+    auth: true,
+    profiles: AMBULANS_PERJALANAN,
+    schemas: { params: idParams, body: batalKunjunganSchema }
+  },
+  authenticate,
+  requireProfiles(...AMBULANS_PERJALANAN),
+  validate({ params: idParams, body: batalKunjunganSchema }),
+  batalKunjungan
 );
 
 export default router;

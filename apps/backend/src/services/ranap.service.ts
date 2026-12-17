@@ -5,6 +5,7 @@ import type {
   AdmisiBody,
   AdmisiRsBody,
   AmbulansBody,
+  BatalKunjunganBody,
   BedStatusBody,
   KunjunganListInput,
   OperasiBody,
@@ -272,6 +273,19 @@ export class RanapService {
     }
 
     return kunjungan;
+  }
+
+  batalkanKunjungan(
+    kunjunganId: string,
+    body: BatalKunjunganBody,
+    auth?: { akunId?: string; stafId?: string | null; peran?: string }
+  ): Promise<Record<string, unknown>> {
+    return this.repository.batalkanKunjungan(kunjunganId, {
+      alasan: body.alasan,
+      stafId: auth?.stafId ?? null,
+      akunId: auth?.akunId ?? null,
+      userRef: auth?.peran ?? 'ADMIN'
+    });
   }
 }
 

@@ -106,6 +106,8 @@ export const simrsApi = {
   }) => apiClient.post<ApiSuccess<Record<string, unknown>[]>>('/kunjungan/list', params),
   admisiKunjunganRs: (payload: Record<string, unknown>) =>
     apiClient.post<ApiSuccess<Record<string, unknown>>>('/kunjungan/admisi-rs', payload),
+  batalkanKunjungan: (id: string, alasan?: string) =>
+    apiClient.patch<ApiSuccess<Record<string, unknown>>>(`/kunjungan/${id}/batal`, alasan ? { alasan } : {}),
   listIgdAntrean: () =>
     apiClient.post<ApiSuccess<Record<string, unknown>[]>>('/igd/antrean/list', {}),
   simpanTriase: (kunjunganId: string, payload: Record<string, unknown>) =>

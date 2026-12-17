@@ -406,6 +406,9 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
     }
   };
 
+  const [cancelRsvTarget, setCancelRsvTarget] = useState<Record<string, unknown> | null>(null);
+  const [cancelingRsv, setCancelingRsv] = useState(false);
+
   const handleUpdateReservasiStatus = async (id: string, nextStatus: string) => {
     setFeedback(null);
     try {
@@ -414,6 +417,25 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
       await loadReservasi();
     } catch (err) {
       setFeedback({ type: 'err', text: pesanErrorApi(err, 'Gagal memperbarui status antrean.') });
+    }
+  };
+
+  const handleConfirmCancelReservasi = async () => {
+    if (!cancelRsvTarget) return;
+    setCancelingRsv(true);
+    setFeedback(null);
+    try {
+      await simrsApi.batalkanReservasi(String(cancelRsvTarget.reservasi_id));
+      setFeedback({
+        type: 'ok',
+        text: `Antrean #${String(cancelRsvTarget.nomor_antrean ?? '')} (${String(cancelRsvTarget.nama_pasien ?? cancelRsvTarget.pasien_nama ?? '')}) berhasil dibatalkan.`
+      });
+      setCancelRsvTarget(null);
+      await loadReservasi();
+    } catch (err) {
+      setFeedback({ type: 'err', text: pesanErrorApi(err, 'Gagal membatalkan antrean reservasi.') });
+    } finally {
+      setCancelingRsv(false);
     }
   };
 
@@ -782,6 +804,16 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
                                   onClick={() => handleUpdateReservasiStatus(String(r.reservasi_id), 'SELESAI')}
                                 >
                                   Selesai
+                                </button>
+                              )}
+                              {perms.canCancelReservasi && (st === 'MENUNGGU' || st === 'DIPANGGIL' || st === 'DILAYANI') && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  style={{ color: '#b91c1c', borderColor: 'rgba(185,28,28,0.35)' }}
+                                  onClick={() => setCancelRsvTarget(r)}
+                                >
+                                  Batalkan
                                 </button>
                               )}
                             </div>
@@ -1412,6 +1444,43 @@ export const AdmisiPasienView: React.FC<AdmisiPasienViewProps> = ({ effectivePro
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={cancelRsvTarget !== null}
+        title="Konfirmasi Pembatalan Antrean / Reservasi"
+        onClose={() => {
+          if (!cancelingRsv) setCancelRsvTarget(null);
+        }}
+      >
+        <div style={{ display: 'grid', gap: '1rem' }}>
+          <p style={{ margin: 0, lineHeight: 1.55 }}>
+            Batalkan antrean <strong>#{String(cancelRsvTarget?.nomor_antrean ?? '-')}</strong> atas nama{' '}
+            <strong>{String(cancelRsvTarget?.nama_pasien ?? cancelRsvTarget?.pasien_nama ?? '-')}</strong>?
+          </p>
+          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
+            Status antrean dan kunjungan terkait yang belum dilayani akan diubah menjadi <strong>BATAL</strong> dan kuota jadwal akan dikembalikan.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={cancelingRsv}
+              onClick={() => setCancelRsvTarget(null)}
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              className="btn btn-navy"
+              style={{ background: '#b91c1c', borderColor: '#b91c1c' }}
+              disabled={cancelingRsv}
+              onClick={() => void handleConfirmCancelReservasi()}
+            >
+              {cancelingRsv ? 'Membatalkan...' : 'Ya, Batalkan Antrean'}
+            </button>
+          </div>
+        </div>
       </ModalDialog>
     </div>
   );
